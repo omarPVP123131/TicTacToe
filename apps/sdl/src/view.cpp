@@ -519,6 +519,8 @@ void draw_turn_pill(Canvas& cv, const ui::UiState& ui, const game::Session& game
         if (ui.online) {
             text = (game.turn() == static_cast<domain::Player>(ui.my_role)) ? i18n::t("playing.turn_you")
                                                                             : i18n::t("playing.turn_waiting");
+        } else if (ui.spectator) {
+            text = i18n::t("playing.spectator");
         } else {
             text = std::string(i18n::t("playing.turn_of")) + std::string(1, game.turn());
         }
@@ -610,20 +612,30 @@ void draw_menu(Canvas& cv, const ui::UiState& ui, const Palette& p) {
             p.text_dim, gfx::kCenter, 1.6f);
 
     // Botones de modo (tarjetas con icono, título y descripción).
+    std::string daily_desc;
+    if (ui.daily_streak > 0) {
+        daily_desc = std::string(i18n::t("menu.daily_streak")) + std::to_string(ui.daily_streak) +
+                     std::string(i18n::t("menu.daily_days"));
+    } else {
+        daily_desc = i18n::t(ui.daily_today_done ? "menu.daily_done" : "menu.daily_todo");
+    }
     struct Mode {
         const char* title;
-        const char* desc;
+        std::string desc;
         Icon icon;
         int hover_id;
     };
-    const Mode modes[3] = {
+    const Mode modes[ui::kMenuModes] = {
         {i18n::t("menu.mode_ai"), i18n::t("menu.mode_ai_desc"), Icon::Ai, ui::kHoverVsAi},
         {i18n::t("menu.mode_two"), i18n::t("menu.mode_two_desc"), Icon::Players,
          ui::kHoverTwoPlayers},
         {i18n::t("menu.mode_online"), i18n::t("menu.mode_online_desc"), Icon::Online,
          ui::kHoverOnline},
+        {i18n::t("menu.mode_daily"), daily_desc, Icon::Calendar, ui::kHoverDaily},
+        {i18n::t("menu.mode_spectator"), i18n::t("menu.mode_spectator_desc"), Icon::Eye,
+         ui::kHoverSpectator},
     };
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < ui::kMenuModes; ++i) {
         const SDL_Rect r = ui::menu_mode_rect(i);
         const bool hover = ui.hover == modes[i].hover_id;
         const bool pressed = ui::is_pressed(ui, modes[i].hover_id);
@@ -632,6 +644,7 @@ void draw_menu(Canvas& cv, const ui::UiState& ui, const Palette& p) {
         cv.text(modes[i].desc, static_cast<float>(r.x + r.w - 18.0f),
                 centered_y(static_cast<float>(r.y), static_cast<float>(r.h), 10.0f), 10.0f,
                 hover ? ui::mix(p.text_dim, p.text, 0.5f) : p.text_dim, gfx::kRight, 0.5f);
+        // La tarjeta del reto diario indica si hoy ya está hecho y la racha.
     }
 
     // Tarjeta de ajustes rápidos.
@@ -727,21 +740,29 @@ void draw_playing(Canvas& cv, const game::Session& game, const ui::UiState& ui, 
     draw_icon_button(cv, ui::playing_icon_rect(1), Icon::Settings, ui, ui.hover == ui::kHoverGear,
                      ui::is_pressed(ui, ui::kHoverGear), false, p);
 
-    if (ui.online) {
-        // Píldora de conexión: rol + rival.
-        const std::string info = std::string(i18n::t("online.you_are")) + std::string(1, ui.my_role) +
-                                 (ui.online_ready && !ui.peer.empty()
-                                      ? std::string(i18n::t("online.rival")) + ui.peer
-                                      : std::string());
+    if (ui.online || ui.daily) {
+        // Píldora superior: en online, rol + rival; en el reto diario, la
+        // fecha (el reto es el mismo para todo el mundo).
+        std::string info;
+        bool ready = true;
+        if (ui.online) {
+            info = std::string(i18n::t("online.you_are")) + std::string(1, ui.my_role) +
+                   (ui.online_ready && !ui.peer.empty()
+                        ? std::string(i18n::t("online.rival")) + ui.peer
+                        : std::string());
+            ready = ui.online_ready;
+        } else {
+            info = std::string(i18n::t("playing.daily")) + ui.daily_date;
+        }
         const float px = 9.5f;
         const float w = font::text_width(info, px, 0.8f) + 30.0f;
         const float x = (ui::kScreenWidth - w) * 0.5f;
         cv.round_rect(x, 74.0f, w, 22.0f, 11.0f, ui::with_alpha(p.card, 215));
         cv.round_rect_ring(x, 74.0f, w, 22.0f, 11.0f, 1.2f,
-                           ui::with_alpha(ui.online_ready ? p.accent2 : p.border, 220));
-        cv.circle(x + 12.0f, 85.0f, 3.0f, ui.online_ready ? p.accent2 : p.highlight);
+                           ui::with_alpha(ready ? p.accent2 : p.border, 220));
+        cv.circle(x + 12.0f, 85.0f, 3.0f, ready ? p.accent2 : p.highlight);
         cv.text(info, x + w * 0.5f + 6.0f, centered_y(74.0f, 22.0f, px), px,
-                ui.online_ready ? p.text : p.text_dim, gfx::kCenter, 0.8f);
+                ready ? p.text : p.text_dim, gfx::kCenter, 0.8f);
     }
 
     draw_score_chips(cv, ui, p);
@@ -749,7 +770,8 @@ void draw_playing(Canvas& cv, const game::Session& game, const ui::UiState& ui, 
 
     const double shake = ui::shake_offset_y(ui);
     const bool my_turn = !ui.online || (ui.online_ready && game.turn() == static_cast<domain::Player>(ui.my_role));
-    const bool allow_play = !game.is_over() && !ui.machine_thinking && my_turn && !(ui.online && !ui.online_ready);
+    const bool allow_play = !game.is_over() && !ui.machine_thinking && my_turn && !ui.spectator &&
+                            !(ui.online && !ui.online_ready);
     draw_board(cv, game, ui, p, allow_play, static_cast<float>(shake));
 
     if (ui.settings.show_nodes && ui.nodes_searched > 0 && !ui.online) {
@@ -1012,6 +1034,18 @@ void draw_stats(Canvas& cv, const ui::UiState& ui, const Palette& p) {
                 56.0f, y, 11.0f, p.text, gfx::kLeft, 0.8f);
         cv.text(std::to_string(pct) + i18n::t("stats.win_pct_total"), 504.0f, y, 11.0f,
                 total_all > 0 ? p.accent : p.text_dim, gfx::kRight, 0.8f);
+    }
+
+    // Reto diario: si hoy ya está hecho y la racha de días seguidos ganados.
+    {
+        const float y = static_cast<float>(ui::kStatsCardY + ui::kStatsCardH - 18.0f);
+        cv.text(i18n::t(ui.daily_today_done ? "stats.daily_today" : "stats.daily_today_todo"), 56.0f,
+                y, 9.5f, ui.daily_today_done ? p.accent : p.text_dim, gfx::kLeft, 0.6f);
+        const std::string streak = std::string(i18n::t("stats.daily_streak")) +
+                                   std::to_string(ui.daily_streak) +
+                                   std::string(i18n::t("stats.daily_days"));
+        cv.text(streak, 504.0f, y, 9.5f, ui.daily_streak > 0 ? p.accent2 : p.text_dim,
+                gfx::kRight, 0.6f);
     }
 
     // Últimas partidas.

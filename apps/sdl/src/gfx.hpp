@@ -87,6 +87,8 @@ enum class Icon {
     Pause,
     Prev,
     Next,
+    Calendar,
+    Eye,
 };
 
 void icon(Canvas& cv, Icon id, float cx, float cy, float size, SDL_Color c, float stroke);

@@ -62,6 +62,14 @@ Ventana 16:9 (letterbox, escena 560×780 escalada sin deformar):
 - **Deshacer** jugada: botón `DESHACER` o tecla `Z` (usa `game::Session::undo()`).
 - **Historial y estadísticas** por nivel en `historial.txt` (librería `stats`),
   con pantalla `ESTADISTICAS`.
+- **Reto diario**: cada día hay un único reto, **el mismo para todo el mundo**:
+  tablero 3×3 y IA Normal con una semilla derivada de la fecha (FNV-1a), así que
+  las respuestas de la IA también se repiten. Si se gana, se anota la **racha de
+  días seguidos** en `ESTADISTICAS` (se juega desde el menú, la tarjeta `RETO
+  DIARIO`, o con la tecla `D`).
+- **IA vs IA (modo espectador)**: las dos fichas las mueve la máquina, para ver
+  jugar a la IA o para pruebas automáticas (`--espectador --rondas N` en la
+  versión de escritorio). Esas partidas no cuentan en las estadísticas.
 - **Repetición de partidas**: cada entrada del historial guarda también sus
   jugadas; desde `ESTADISTICAS` (clic en una partida) o con la tecla `V` en la
   pantalla de resultado se puede **volver a ver la partida jugada a jugada**

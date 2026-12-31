@@ -47,6 +47,18 @@ std::string today_date() {
     return std::string(buf);
 }
 
+// Semilla del reto diario: FNV-1a de la fecha. La misma fecha da la misma
+// semilla en cualquier máquina y compilador, así que el reto es idéntico para
+// todo el mundo (mismo tablero e mismas respuestas de la IA).
+std::uint64_t daily_seed_for(const std::string& date) {
+    std::uint64_t h = 1469598103934665603ULL;  // offset basis de FNV-1a 64
+    for (unsigned char c : date) {
+        h ^= static_cast<std::uint64_t>(c);
+        h *= 1099511628211ULL;
+    }
+    return h;
+}
+
 // Recorta espacios en blanco de una cadena.
 std::string trim(const std::string& s) {
     std::size_t a = 0;
@@ -160,6 +172,11 @@ void App::refresh_stats() {
     fill(ai::Level::Invincible, ui.stats_inv_w, ui.stats_inv_l, ui.stats_inv_d);
 
     // Últimas 4 partidas, de la más antigua a la más reciente.
+    // Reto diario: si ya se ha jugado hoy y cuántos días seguidos se ha ganado.
+    const std::string today = today_date();
+    ui.daily_today_done = history.daily_played(today);
+    ui.daily_streak = history.daily_streak(today);
+
     ui.recent.clear();
     ui.recent_index.clear();
     ui.recent_can_replay.clear();
@@ -211,6 +228,7 @@ void App::mark_local_move(int cell, domain::Player player, std::uint32_t now) {
 
 bool App::try_play_cell(int cell, std::uint32_t now) {
     if (ui.screen != ui::Screen::Playing) return false;
+    if (spectator) return false;  // IA vs IA: aquí no juega ninguna persona
     if (game.is_over()) return false;
     if (cell < 0 || cell >= game.board().cell_count()) return false;
     if (is_machine_turn()) return false;
@@ -249,10 +267,23 @@ void App::start_game(int mode, std::uint32_t now) {
     ui.machine_thinking = false;
     ui.nodes_searched = 0;
     ui.hover = ui::kHoverNone;
-    vs_ai = (mode == 0);
+    vs_ai = (mode == 0 || mode == 3 || mode == 4);
+    spectator = (mode == 4);
+    daily = (mode == 3);
     game = game::Session(domain::PLAYER_X, ui.settings.side, ui.settings.k);
     engine.set_level(level_from_index(ui.level_index));
     engine.reset_nodes();
+
+    if (mode == 3) {
+        // Reto diario: tablero 3×3 fijo y IA Normal con semilla derivada de la
+        // fecha. Todo el mundo juega el mismo reto, con las mismas respuestas.
+        game = game::Session(domain::PLAYER_X, 3, 3);
+        engine.set_level(ai::Level::Normal);
+        engine.set_seed(daily_seed_for(today_date()));
+    }
+    ui.spectator = spectator;
+    ui.daily = daily;
+    ui.daily_date = daily ? today_date() : std::string();
 
     if (mode == 2) {
 #ifdef __EMSCRIPTEN__
@@ -343,6 +374,11 @@ void App::go_menu(std::uint32_t now) {
     ui.status.clear();
     ui.status_tone = 0;
     ui.hover = ui::kHoverNone;
+    ui.spectator = false;
+    ui.daily = false;
+    ui.daily_date.clear();
+    spectator = false;
+    daily = false;
     ui.machine_thinking = false;
     think_pending = false;
     replay_active = false;
@@ -612,7 +648,9 @@ void App::on_round_over(std::uint32_t now) {
     }
 
     // Solo se registran las partidas contra la máquina (el jugador es la X).
-    if (vs_ai && !ui.online) {
+    // En modo espectador no hay jugador: la partida no cuenta para las
+    // estadísticas.
+    if (vs_ai && !ui.online && !spectator) {
         stats::GameResult r;
         r.date = today_date();
         r.result = st == domain::State::XWins
@@ -626,6 +664,7 @@ void App::on_round_over(std::uint32_t now) {
         // REPETIR la partida después, incluso tras reiniciar el juego.
         r.side = game.board().side();
         r.k = game.board().win_length();
+        r.daily = daily;
         for (const game::Move& m : game.history()) {
             r.moves.push_back(stats::MoveRecord{m.player, m.cell});
         }
@@ -656,7 +695,8 @@ int App::hover_focus_next(int delta) {
     std::vector<int> ids;
     switch (ui.screen) {
         case ui::Screen::Menu:
-            ids = {ui::kHoverVsAi, ui::kHoverTwoPlayers, ui::kHoverOnline};
+            ids = {ui::kHoverVsAi, ui::kHoverTwoPlayers, ui::kHoverOnline, ui::kHoverDaily,
+                   ui::kHoverSpectator};
             for (int c = 0; c < 3; ++c) ids.push_back(ui::kHoverQuickLevel - c);
             for (int c = 0; c < 3; ++c) ids.push_back(ui::kHoverQuickTheme - c);
             for (int c = 0; c < 4; ++c) ids.push_back(ui::kHoverQuickBoard - c);
@@ -721,6 +761,8 @@ void App::activate_hover(std::uint32_t now) {
             if (h == ui::kHoverVsAi) start_game(0, now);
             else if (h == ui::kHoverTwoPlayers) start_game(1, now);
             else if (h == ui::kHoverOnline) start_game(2, now);
+            else if (h == ui::kHoverDaily) start_game(3, now);
+            else if (h == ui::kHoverSpectator) start_game(4, now);
             else if (h == ui::kHoverSound) toggle_sound();
             else if (h == ui::kHoverLanguage) toggle_language();
             else if (h == ui::kHoverGear || h == ui::kHoverSettings) open_settings(now);
@@ -930,6 +972,10 @@ void App::handle_key(SDL_Keycode key, std::uint32_t now) {
             ui.settings.theme = (ui.settings.theme + 1) % ui::kThemeCount;
             save_settings();
             sfx.play(sound::click());
+        } else if (key == SDLK_d) {
+            start_game(3, now);  // reto diario
+        } else if (key == SDLK_a) {
+            start_game(4, now);  // IA vs IA (espectador)
         }
     }
 }
@@ -1083,10 +1129,11 @@ void App::update(std::uint32_t now) {
         }
     }
 
-    // --- Turno de la máquina (solo contra la IA, sin red) ---
+    // --- Turno de la máquina (contra la IA y en modo espectador) ---
     ui.machine_thinking = false;
-    if (!ui.online && ui.screen == ui::Screen::Playing && vs_ai && !game.is_over() &&
-        game.turn() == domain::PLAYER_O) {
+    const bool machine_turn_now =
+        (vs_ai && !ui.online && game.turn() == domain::PLAYER_O) || spectator;
+    if (!ui.online && ui.screen == ui::Screen::Playing && machine_turn_now && !game.is_over()) {
         if (!think_pending) {
             think_pending = true;
             think_start = now;

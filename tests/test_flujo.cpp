@@ -155,7 +155,12 @@ int main() {
     CHECK(app.ui.level_index == 0 && app.engine.level() == ai::Level::Easy, "nivel fácil");
 
     // --- 9) Navegación por teclado (foco) ---------------------------------------
-    app.ui.hover = ui::hover_id_at(ui::Screen::Menu, 3, 280, 200);  // «1 jugador»
+    // Coordenadas del centro de la tarjeta «1 jugador» (la geometría del menú
+    // está en ui.hpp; se calcula aquí para que la prueba no dependa de números
+    // sueltos).
+    const SDL_Rect card0 = ui::menu_mode_rect(0);
+    app.ui.hover = ui::hover_id_at(ui::Screen::Menu, 3, card0.x + card0.w / 2,
+                                   card0.y + card0.h / 2);
     CHECK(app.ui.hover == ui::kHoverVsAi, "hover calculado con las coordenadas");
     const int next = app.hover_focus_next(1);
     CHECK(next == ui::kHoverTwoPlayers, "el foco baja al siguiente botón");
@@ -164,8 +169,9 @@ int main() {
     SDL_Event click{};
     click.type = SDL_MOUSEBUTTONDOWN;
     click.button.button = SDL_BUTTON_LEFT;
-    click.button.x = 280;
-    click.button.y = 306;  // centro del botón «2 jugadores»
+    const SDL_Rect card1 = ui::menu_mode_rect(1);
+    click.button.x = card1.x + card1.w / 2;
+    click.button.y = card1.y + card1.h / 2;  // centro del botón «2 jugadores»
     app.handle_event(click);
     CHECK(app.ui.hover == ui::kHoverTwoPlayers, "el clic actualiza el hover");
     SDL_Event release = click;

@@ -63,6 +63,13 @@ game on any machine.
 - **Undo** a move: `DESHACER` button or the `Z` key (`game::Session::undo()`).
 - **History and statistics** per level in `historial.txt` (`stats` library),
   shown on the `ESTADISTICAS` screen.
+- **Daily challenge**: one puzzle per day, **the same for everyone**: 3×3
+  board and Normal AI seeded from the date (FNV-1a), so the AI's replies repeat
+  too. Winning it extends the **daily streak** shown on the `ESTADISTICAS`
+  screen (menu card `RETO DIARIO`, or the `D` key).
+- **AI vs AI (spectator mode)**: both marks are played by the machine, to watch
+  the AI play or for automated tests (`--espectador --rondas N` on desktop).
+  Those games do not count towards the statistics.
 - **Game replay**: every history entry also stores its moves; from the
   `ESTADISTICAS` screen (click a game) or with the `V` key on the result screen
   you can **watch the game again move by move** (◀ ▶ buttons, auto-play with

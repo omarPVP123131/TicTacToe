@@ -224,6 +224,11 @@ void prepare_capture(app::App& app, const std::string& state, std::uint32_t now)
                 i18n::t("level.invincible"),
             std::string("2026-12-28  ") + i18n::t("stats.result_draw") + "  " + i18n::t("level.normal"),
             std::string("2026-12-28  ") + i18n::t("stats.result_win") + "  " + i18n::t("level.easy")};
+        // Las cuatro tienen jugadas guardadas: se pueden repetir.
+        app.ui.recent_can_replay = {'1', '1', '1', '1'};
+        app.ui.recent_index = {0, 1, 2, 3};
+        app.ui.daily_today_done = true;
+        app.ui.daily_streak = 4;
         app.ui.screen = ui::Screen::Stats;
     } else if (state == "replay") {
         // Partida de ejemplo con jugadas guardadas: se entra en la repetición
@@ -243,6 +248,20 @@ void prepare_capture(app::App& app, const std::string& state, std::uint32_t now)
         app.replay_step(5, now, false);
         app.ui.screen_time = now - 1000;  // sin fundido de entrada
         app.ui.last_move_time = now - 1000;  // animación de la ficha terminada
+    } else if (state == "spectator") {
+        // IA vs IA de ejemplo: las dos fichas las ha movido la máquina.
+        fill_partial_game(app.game, 5);
+        if (!app.game.history().empty()) {
+            app.ui.last_move_cell = app.game.history().back().cell;
+            app.ui.last_move_player = static_cast<int>(app.game.history().back().player);
+        }
+        app.ui.last_move_time = now - 1000;
+        app.ui.score_x = 1;
+        app.ui.score_o = 2;
+        app.ui.draws = 0;
+        app.ui.can_undo = false;
+        app.ui.spectator = true;
+        app.ui.screen = ui::Screen::Playing;
     } else if (state == "online") {
         // Partida online de ejemplo: soy la O y la X del rival ya abrió.
         fill_partial_game(app.game, 2);
@@ -276,6 +295,8 @@ void print_usage() {
         "  --tablero|--board N K  tablero N x N con K en linea (3..5)\n"
         "  --puerto|--port N      puerto UDP local (por defecto 37777)\n"
         "  --unir|--join IP[:P]   buscar rival en IP (o IP:puerto)\n"
+        "  --espectador|--spectator   modo IA vs IA (espectador)\n"
+        "  --diario|--daily       reto diario (tablero y semilla por fecha)\n"
         "  --autopiloto|--autopilot   juega solo contra otra instancia (CI)\n"
         "  --rondas|--rounds N    rondas del piloto automatico (defecto 3)\n"
         "  --calidad|--quality 0|1    calidad normal (0) o alta con supersampling (1)\n"
@@ -300,7 +321,10 @@ int main(int argc, char** argv) {
     std::string join_host;
     std::uint16_t join_port = net::kDefaultPort;
     bool autopilot = false;
+    bool cli_spectator = false;
+    bool cli_daily = false;
     int rounds = 3;
+    bool rounds_set = false;
     bool no_config = false;
     int cli_language = -1;  // -1 = sin cambiar (manda la configuración)
 
@@ -341,8 +365,15 @@ int main(int argc, char** argv) {
             }
         } else if (a == "--autopiloto" || a == "--autopilot") {
             autopilot = true;
+        } else if (a == "--espectador" || a == "--spectator") {
+            cli_spectator = true;
+        } else if (a == "--diario" || a == "--daily") {
+            cli_daily = true;
         } else if (a == "--rondas" || a == "--rounds") {
-            if (i + 1 < argc) rounds = std::atoi(argv[++i]);
+            if (i + 1 < argc) {
+                rounds = std::atoi(argv[++i]);
+                rounds_set = true;
+            }
         } else if (a == "--idioma" || a == "--language") {
             if (i + 1 < argc) {
                 const std::string lang = argv[++i];
@@ -498,6 +529,13 @@ int main(int argc, char** argv) {
     }
 
     // --- Juego normal ---
+    // Modos directos desde la línea de comandos: --espectador (IA vs IA) y
+    // --diario (reto del día). Con --rondas N el espectador encadena N partidas
+    // y sale, que es lo que usa el CI.
+    if (cli_spectator) app.start_game(4, SDL_GetTicks());
+    else if (cli_daily) app.start_game(3, SDL_GetTicks());
+    int spectator_rounds_done = 0;
+
     int ss = ss_default;
     while (!app.quit) {
         SDL_Event ev;
@@ -513,6 +551,16 @@ int main(int argc, char** argv) {
 
         const Uint32 now = SDL_GetTicks();
         app.update(now);
+
+        if (cli_spectator && rounds_set && rounds > 0 && app.ui.screen == ui::Screen::Result) {
+            ++spectator_rounds_done;
+            if (spectator_rounds_done >= rounds) {
+                std::printf("[espectador] %d partidas jugadas: saliendo\n", spectator_rounds_done);
+                app.quit = true;
+            } else {
+                app.new_round(now);
+            }
+        }
 
         // La calidad puede cambiar en vivo desde la configuración.
         const int want = app.ui.settings.quality > 0 ? 2 : 1;

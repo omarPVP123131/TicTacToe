@@ -76,6 +76,7 @@ const Entry kTable[] = {
     {"playing.menu", "MENU", "MENU"},
     {"playing.hint", "1-9 JUGAR  ·  FLECHAS  ·  Z DESHACER  ·  N NUEVA  ·  P PAUSA  ·  ESC MENU",
      "1-9 PLAY  ·  ARROWS  ·  Z UNDO  ·  N NEW  ·  P PAUSE  ·  ESC MENU"},
+    {"playing.daily", "RETO DIARIO  ·  ", "DAILY CHALLENGE  ·  "},
     {"playing.paused", "PAUSA", "PAUSED"},
     {"playing.paused_hint", "P O ESC PARA CONTINUAR", "P OR ESC TO RESUME"},
     {"playing.spectator", "MODO EPECTADOR  ·  IA VS IA", "SPECTATOR MODE  ·  AI VS AI"},

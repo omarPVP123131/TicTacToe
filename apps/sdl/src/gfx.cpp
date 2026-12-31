@@ -609,6 +609,30 @@ void icon(Canvas& cv, Icon id, float cx, float cy, float size, SDL_Color c, floa
             icon_line(cv, tri, 3, cx, cy, half, lw, c, true);
             break;
         }
+        case Icon::Calendar: {
+            // Calendario: marco redondeado, anillas y un día marcado.
+            cv.round_rect_ring(cx - half * 0.74f, cy - half * 0.56f, half * 1.48f,
+                               half * 1.28f, half * 0.22f, lw, c);
+            const float top[4] = {-0.74f, -0.16f, 0.74f, -0.16f};
+            icon_line(cv, top, 2, cx, cy, half, lw, c);
+            const float r1[4] = {-0.36f, -0.82f, -0.36f, -0.5f};
+            const float r2[4] = {0.36f, -0.82f, 0.36f, -0.5f};
+            icon_line(cv, r1, 2, cx, cy, half, lw, c);
+            icon_line(cv, r2, 2, cx, cy, half, lw, c);
+            cv.circle(cx, cy + half * 0.26f, half * 0.2f, c);
+            break;
+        }
+        case Icon::Eye: {
+            // Ojo: contorno de almendra y pupila.
+            const float eye[8] = {-0.82f, 0.0f, -0.36f, -0.5f, 0.36f, -0.5f,
+                                  0.82f, 0.0f};
+            icon_line(cv, eye, 3, cx, cy, half, lw, c);
+            const float eye2[8] = {0.82f, 0.0f, 0.36f, 0.5f, -0.36f, 0.5f,
+                                   -0.82f, 0.0f};
+            icon_line(cv, eye2, 3, cx, cy, half, lw, c);
+            cv.circle(cx, cy, half * 0.26f, c);
+            break;
+        }
     }
 }
 

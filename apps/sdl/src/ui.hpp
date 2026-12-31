@@ -178,6 +178,8 @@ inline constexpr int kHoverNone = -1;
 inline constexpr int kHoverVsAi = -101;
 inline constexpr int kHoverTwoPlayers = -102;
 inline constexpr int kHoverOnline = -103;
+inline constexpr int kHoverDaily = -104;       // reto diario
+inline constexpr int kHoverSpectator = -105;   // IA vs IA (espectador)
 inline constexpr int kHoverSound = -110;
 inline constexpr int kHoverGear = -111;
 inline constexpr int kHoverLanguage = -114;   // botón de idioma (ES/EN)
@@ -224,6 +226,12 @@ struct UiState {
     bool machine_thinking = false;
 
     // --- Netplay ---
+    bool spectator = false;      // IA vs IA: las dos fichas las mueve la máquina
+    bool daily = false;          // partida del reto diario
+    std::string daily_date;      // fecha del reto ("2026-12-30")
+    bool daily_today_done = false;  // ¿se ha jugado ya el reto de hoy?
+    int daily_streak = 0;        // racha de retos diarios ganados
+
     bool online = false;         // sesión online activa
     bool online_ready = false;   // ambos peers listos
     bool online_joining = false; // buscando rival
@@ -329,10 +337,14 @@ inline constexpr int kMenuLogoSize = 60;
 inline constexpr int kMenuTitleY = 106;
 inline constexpr int kMenuSubtitleY = 164;
 
-inline SDL_Rect menu_mode_rect(int i) { return {40, 200 + i * 74, 480, 64}; }
+// 5 modos: 1 jugador, 2 jugadores, online, reto diario e IA vs IA.
+inline constexpr int kMenuModes = 5;
+inline SDL_Rect menu_mode_rect(int i) { return {40, 176 + i * 56, 480, 50}; }
 
-inline constexpr int kMenuCardY = 432;
-inline constexpr int kMenuCardH = 172;
+inline constexpr int kMenuCardY = 460;
+inline constexpr int kMenuCardH = 156;
+inline constexpr int kMenuQuickRowH = 46;
+inline constexpr int kMenuQuickRowY0 = kMenuCardY + 12;
 
 inline SDL_Rect menu_quick_pill(int row, int col) {
     // 3 píldoras alineadas a la derecha dentro de la tarjeta (x 40..520).
@@ -340,9 +352,9 @@ inline SDL_Rect menu_quick_pill(int row, int col) {
     const int gap = 8;
     const int right = 504;
     const int x = right - (3 * w + 2 * gap) + col * (w + gap);
-    return {x, kMenuCardY + 14 + row * 52, w, 36};
+    return {x, kMenuQuickRowY0 + row * kMenuQuickRowH, w, 34};
 }
-inline int menu_quick_row_y(int row) { return kMenuCardY + 14 + row * 52; }
+inline int menu_quick_row_y(int row) { return kMenuQuickRowY0 + row * kMenuQuickRowH; }
 
 inline SDL_Rect menu_quick_board_pill(int col) {
     // La fila de tablero tiene 4 preajustes (3x3·K3, 4x4·K4, 5x5·K4, 5x5·K5).
@@ -350,10 +362,10 @@ inline SDL_Rect menu_quick_board_pill(int col) {
     const int gap = 8;
     const int right = 504;
     const int x = right - (4 * w + 3 * gap) + col * (w + gap);
-    return {x, kMenuCardY + 14 + 2 * 52, w, 36};
+    return {x, kMenuQuickRowY0 + 2 * kMenuQuickRowH, w, 34};
 }
 
-inline SDL_Rect menu_bottom_rect(int i) { return {i == 0 ? 40 : 286, 622, 234, 52}; }
+inline SDL_Rect menu_bottom_rect(int i) { return {i == 0 ? 40 : 286, 626, 234, 50}; }
 
 // --- Geometría de la pantalla PARTIDA -------------------------------------------
 inline SDL_Rect playing_icon_rect(int i) { return {424 + i * 52, 24, 44, 44}; }
@@ -424,9 +436,15 @@ inline int hover_id_at(Screen screen, int n, int x, int y) {
     };
     switch (screen) {
         case Screen::Menu: {
-            for (int i = 0; i < 3; ++i) {
+            for (int i = 0; i < kMenuModes; ++i) {
                 if (in(menu_mode_rect(i))) {
-                    return i == 0 ? kHoverVsAi : (i == 1 ? kHoverTwoPlayers : kHoverOnline);
+                    switch (i) {
+                        case 0: return kHoverVsAi;
+                        case 1: return kHoverTwoPlayers;
+                        case 2: return kHoverOnline;
+                        case 3: return kHoverDaily;
+                        default: return kHoverSpectator;
+                    }
                 }
             }
             if (in({372, 24, 44, 44})) return kHoverLanguage;

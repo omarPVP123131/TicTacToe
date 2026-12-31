@@ -35,6 +35,8 @@ struct App {
     netplay::Netplay net;
 
     bool vs_ai = true;          // true = contra la máquina (el humano es la X)
+    bool spectator = false;     // IA vs IA: las dos fichas las mueve la máquina
+    bool daily = false;         // partida del reto diario
     bool quit = false;
     bool use_config_file = true;  // lee/guarda configuracion.txt
     bool think_pending = false;   // la máquina "piensa" (pausa de UX)

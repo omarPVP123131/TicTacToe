@@ -32,6 +32,18 @@ y documentación.
   progreso «JUGADA 3 DE 9», botones ◀ ▶ / reproducir-pausa / salir, avance
   automático cada 650 ms y atajos de flechas + `ESPACIO`.
 
+- **Reto diario**: un único reto por día, idéntico para todo el mundo: tablero
+  3×3 y IA Normal con semilla derivada de la fecha (`daily_seed_for`, FNV-1a de
+  `YYYY-MM-DD`; `ai::Engine::set_seed`). Se juega desde la tarjeta `RETO DIARIO`
+  del menú o con la tecla `D`. `stats::History` calcula la racha de días seguidos
+  ganados (`daily_streak`) y si hoy ya se ha jugado (`daily_played`); la racha y
+  el estado de hoy se ven en `ESTADISTICAS` y en la propia tarjeta del menú.
+- **IA vs IA (modo espectador)**: las dos fichas las mueve la máquina, con la
+  misma pausa de «pensando» que contra la IA. Se entra desde el menú (tarjeta
+  `IA VS IA` o tecla `A`) o con `--espectador` en la versión de escritorio
+  (`--espectador --rondas N` encadena N partidas y sale: lo usa el CI). No se
+  registra en el historial.
+
 ### Corregido
 
 - Un empate se guardaba con el ganador en blanco y la línea **no se podía
