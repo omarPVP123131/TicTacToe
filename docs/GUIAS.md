@@ -1,0 +1,239 @@
+# Guías del proyecto
+
+## 1. Cómo compilarlo
+
+### Consola (sin dependencias)
+
+```bash
+g++ -std=c++17 -O2 -Ilibs/domain/include -Ilibs/rng/include \
+    -Ilibs/ai/include -Ilibs/game/include -Ilibs/record/include \
+    apps/console/src/main.cpp \
+    libs/domain/src/board.cpp libs/rng/src/random.cpp \
+    libs/ai/src/engine.cpp libs/game/src/session.cpp libs/record/src/serializer.cpp \
+    -o tresenraya
+./tresenraya
+```
+
+### Con CMake (todas las librerías + apps + pruebas)
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j4
+ctest --test-dir build --output-on-failure
+```
+
+### Windows (MSVC)
+
+```powershell
+# SDL2 estático desde fuente (o vcpkg install sdl2)
+cmake -S SDL2 -B SDL2/build -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST_LIBRARY=OFF
+cmake --build SDL2/build --config Release
+cmake --install SDL2/build --config Release --prefix "$env:TEMP/sdl2"
+
+cmake -S . -B build -DSDL2_DIR="$env:TEMP/sdl2/cmake"
+cmake --build build --config Release
+ctest --test-dir build -C Release
+```
+
+En Windows el job de CI hace exactamente esto. `libs/net` compila con Winsock2
+(`#ifdef _WIN32`) y `test_netplay` salta la prueba con `fork()` (no existe en
+Windows): el escenario determinista del mismo proceso cubre la misma lógica.
+
+### Versión gráfica (SDL2)
+
+```bash
+sudo apt-get install -y libsdl2-dev   # Debian/Ubuntu/Codespaces
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j4
+./build/apps/sdl/tresenraya_sdl
+```
+
+> Si compilabas SDL2 desde fuente y no usas el paquete del sistema:
+> `SDL2_STATIC_DIR=/ruta/al/build cmake -S . -B build`.
+
+### Binarios ya compilados (CI)
+
+`.github/workflows/binarios.yml` deja paquetes listos para jugar en cada
+ejecución:
+
+| Plataforma | Archivo | Uso |
+|---|---|---|
+| Linux x86_64 | `tresenraya-2.3.0-linux-x86_64.tar.gz` | `tar xzf … && ./tresenraya_sdl` |
+| Windows x86_64 | `tresenraya-2.3.0-windows-x86_64.zip` | descomprimir y ejecutar `tresenraya_sdl.exe` |
+
+- **Artefactos**: pestaña Actions → última ejecución → *Artifacts* →
+  `binarios-linux-x86_64` / `binarios-windows-x86_64` (y `web-jugable`).
+- **Release**: al subir una etiqueta `v*` (p. ej. `v2.3.0`) se publica una
+  Release con los dos binarios y sus `*.sha256`:
+  <https://github.com/omarPVP123131/TicTacToe/releases>.
+- Verificar: `sha256sum -c *.sha256` (Linux) / `Get-FileHash … -Algorithm SHA256` (Windows).
+- Contenido del paquete: `tresenraya_sdl` y `tresenraya_console`, más `doc/`
+  con `README.md`, `PLAN.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `LICENSE` y
+  los cuatro documentos (`ARQUITECTURA`, `GUIAS`, `REPRODUCIBILIDAD`,
+  `DECISIONES`).
+- SDL2 va **estático** (y en Linux `libstdc++`/`libgcc` también): no hace falta
+  instalar nada. El job de Linux compila SDL2 2.30.9 estático desde fuente con
+  `libsdl2-dev` para las cabeceras de X11/audio.
+
+### Captura headless (para CI y pruebas visuales)
+
+```bash
+# Los 6 estados de la interfaz (+ tema opcional 0 oscuro, 1 claro, 2 retro).
+for state in menu playing result stats settings online; do
+  SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
+    ./build/apps/sdl/tresenraya_sdl --captura "captura_${state}.bmp" "$state"
+done
+# Otras opciones: --tema 1|2, --tablero 5 4, --puerto N, --unir IP[:P], --autopiloto
+# Ventana 16:9 (letterbox) y calidad ALTA (supersampling 2x):
+./build/apps/sdl/tresenraya_sdl --captura captura_16x9.bmp menu 0 --ventana 1280 720
+./build/apps/sdl/tresenraya_sdl --captura captura_alta.bmp playing 0 --calidad 1
+# En inglés (selector de idioma, --idioma es|en):
+./build/apps/sdl/tresenraya_sdl --captura captura_menu_en.bmp menu 0 --idioma en
+./build/apps/sdl/tresenraya_sdl --captura captura_settings_en.bmp settings 0 --idioma en
+```
+
+Cada opción tiene su alias en inglés: `--capture`, `--theme`, `--board`,
+`--port`, `--join`, `--autopilot`, `--rounds`, `--language`, `--quality`,
+`--window`, `--no-config` y `--help`.
+
+### Cambiar el idioma
+
+Los textos viven en `libs/i18n/` y se cambian en caliente, sin reiniciar:
+
+| Dónde | Cómo |
+|---|---|
+| Menú y partida | botón `ES` / `EN` de la esquina superior derecha |
+| Configuración | fila **IDIOMA** (ESPAÑOL / ENGLISH) |
+| Teclado | tecla `L` en cualquier pantalla |
+| Consola | opción `5` del menú (ESPAÑOL / ENGLISH) |
+| Línea de comandos | `--idioma es` o `--idioma en` |
+| Web | el HTML (título, pista, pie y `lang`) sigue al canvas |
+
+El idioma se guarda en `configuracion.txt` como `language=0|1` y se recarga al
+arrancar. Para añadir un texto: una entrada `Entry{clave, español, inglés}` en
+`libs/i18n/src/i18n.cpp` y `i18n::t("clave")` donde haga falta; `test_i18n`
+avisa si falta la traducción.
+
+### Jugar en red (LAN, dos instancias reales)
+
+```bash
+SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/apps/sdl/tresenraya_sdl --puerto 37777 &
+SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/apps/sdl/tresenraya_sdl \
+  --puerto 37778 --unir 127.0.0.1:37777 --autopiloto --rondas 3
+```
+
+Las dos terminan solas (3 rondas) y salen con código 0: es la prueba de
+netplay de extremo a extremo que corre CI.
+
+### Qué pasa si UDP pierde paquetes
+
+El protocolo v2 manda cada jugada con su número de secuencia y la reenvía cada
+400 ms hasta recibir `ACK` (máximo 5 reintentos). Una jugada duplicada no se
+aplica dos veces (la celda ya está ocupada), pero sí se confirma. Si el rival
+deja de contestar 3 s, la sesión lo da por perdido y **vuelve a buscar rival sin
+cerrar el socket**: cuando el otro extremo reinicia, los dos se renegocian y
+empiezan una partida nueva con el tablero limpio. Cada instancia lleva una
+`session` aleatoria para detectar el reinicio.
+
+- `tests/test_netplay.cpp` lo comprueba con un reloj falso: `debug_drop_acks(1)`
+  simula la pérdida del ACK, `debug_mute(true)` congela al rival y
+  `debug_restart_session()` simula un reinicio sin despedida.
+
+## 2. Cómo probarlo
+
+- **Pruebas automáticas**: `ctest --test-dir build --output-on-failure`.
+  Hay una suite por librería: `test_domain`, `test_rng`, `test_ai`,
+  `test_session`, `test_serializer`, `test_sound`, `test_stats`, `test_net`,
+  `test_netplay` (dos procesos UDP), `test_i18n` (textos ES/EN) y `test_flujo`
+  (controlador UI, si hay SDL2).
+- **Capturas visuales**: el modo `--captura` renderiza un fotograma sin pantalla.
+- **Reproducibilidad**: `docs/REPRODUCIBILIDAD.md`.
+- **Cobertura** (sin lcov): `python3 tools/cobertura.py build` tras compilar
+  con `-DCMAKE_CXX_FLAGS="--coverage -O0"`.
+- **Sanitizadores**: `cmake -S . -B build -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -g"`
+  y `ASAN_OPTIONS=detect_leaks=1 ctest --test-dir build`.
+- **Un solo comando**: `scripts/run.sh` (compila y abre), `scripts/run.sh test`,
+  `scripts/run.sh console`, `scripts/run.sh web`.
+- **Versión web (WebAssembly)**: con emsdk activado,
+
+  ```bash
+  emcmake cmake -S apps/web -B build/web -DCMAKE_BUILD_TYPE=Release
+  emmake cmake --build build/web -j4
+  python3 tools/web_smoke.py --web-dir build/web     # Chromium headless (opcional)
+  ```
+
+  SDL2 no se compila: entra el puerto de emscripten (`-sUSE_SDL=2`). El resultado
+  son tres ficheros (`index.html`, `index.js`, `index.wasm`) que se sirven tal
+  cual desde cualquier hosting estático. Si el build falla con «SDL2 no
+  encontrado», estás compilando fuera de Emscripten: entonces sí vale
+  `SDL2_STATIC_DIR`.
+
+## 3. Flujo de trabajo con ramas
+
+```
+main                   ← siempre compila y pasa las pruebas (verde en Actions)
+└── feat/interfaz-menu
+    └── fix/animacion-x
+```
+
+- Una rama por issue: `feat/…`, `fix/…`, `refactor/…`, `docs/…`, `test/…`.
+- Commits pequeños y en presente: `feat: menu inicial con dos botones`.
+- **Pull Request** incluso si trabajas solo: el diff te obliga a revisar tu propio
+  código.
+
+### Plantilla de Pull Request
+
+```
+## Qué hace
+- [ ] Descripción de los cambios
+
+## Cómo probarlo
+- [ ] `cmake --build build -j4` compila sin warnings
+- [ ] `ctest --test-dir build` pasa
+- [ ] (si toca la interfaz) captura: `./build/apps/sdl/tresenraya_sdl --captura captura.bmp`
+
+## Issue que cierra
+Closes #N
+```
+
+## 4. Definición de "terminado" (DoD)
+
+1. Compila **sin warnings** con `-Wall -Wextra -Wpedantic`.
+2. Las pruebas pasan (`ctest`) y **hay una prueba nueva** si añadió lógica a
+   una librería.
+3. El CI está **verde**.
+4. Si toca la interfaz: **captura de pantalla** en el PR.
+5. Está documentado (¿por qué, no qué?).
+
+## 5. Reglas de arquitectura (no romperlas)
+
+1. **Ninguna librería tiene E/S.** Nada en `libs/` puede tener `cout`,
+   `printf`, `SDL_*`, archivos, `rand()` o estado global.
+2. **Dependencias mínimas y explícitas.** Cada librería enlaza solo lo que
+   necesita. No hay ciclos.
+3. **API pública en `include/`, implementación en `src/`.**
+4. **El frontend no comprueba reglas.** En `apps/` no debe aparecer un `if`
+   que compruebe si alguien ganó. Si aparece, esa lógica va al domain.
+5. **Todo el estado del juego es serializable.**
+
+## 6. Cómo añadir un nuevo módulo o frontend
+
+**Nueva librería** (p. ej. sonido):
+1. `libs/<nombre>/` con `CMakeLists.txt`, `include/<nombre>/*.hpp`, `src/*.cpp`.
+2. Enlaza solo lo que necesite.
+3. Raíz: `add_subdirectory(libs/<nombre>)`.
+
+**Nuevo frontend** (p. ej. web):
+1. `apps/<nombre>/` con `CMakeLists.txt` y `src/main.cpp`.
+2. Enlaza las librerías de domain + tu librería gráfica.
+3. Raíz: `add_subdirectory(apps/<nombre>)`.
+4. Si necesita algo del domain que no existe, **añade la API al domain**, no
+   lo computes en el frontend.
+
+## 7. Cómo añadir una prueba
+
+1. Crea `tests/test_<librería>.cpp` (sigue el patrón del resto).
+2. En `tests/CMakeLists.txt`: `add_executable` + `target_link_libraries` +
+   `add_test`.
+3. Mini-framework propio (`CHECK`): cuenta fallos incluso en Release.
+4. Si tocas una librería, **obligatorio** añadir su prueba.

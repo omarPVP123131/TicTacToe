@@ -1,0 +1,408 @@
+# Decisiones de diseño (ADR)
+
+Decisiones que costaron tomar y que conviene recordar cuando alguien pregunte
+«¿por qué está hecho así?». Cada una tiene contexto, decisión y coste.
+
+Formato corto (ADR): **Contexto → Decisión → Coste → Estado**.
+
+---
+
+## ADR-01 · Un archivo por responsabilidad (estilo «crates»)
+
+**Contexto.** El proyecto original era un único `main.cpp` con todo: reglas,
+dibujo, turnos, entrada. Crecer dentro de ese archivo se vuelve imposible de
+mantener y de probar.
+
+**Decisión.** Ocho librerías estáticas (`domain`, `rng`, `ai`, `game`, `record`,
+`sound`, `stats`, `net`), cada una con su `include/` público y su `src/`, y tres
+frontends finos (`apps/console`, `apps/sdl`, `apps/web`). Las dependencias van
+en una sola dirección y están escritas en la cabecera de `CMakeLists.txt`.
+
+**Coste.** Más archivos y algo de ceremonia de CMake. A cambio, cada módulo se
+prueba aislado y el frontend SDL y el web comparten la misma lógica.
+
+**Estado.** Aceptada. Ver `docs/ARQUITECTURA.md`.
+
+---
+
+## ADR-02 · Dominio N×N con K en línea (no un 3×3 fijo)
+
+**Contexto.** El 3×3 clásico es trivial; el interés está en que las reglas
+generales sean correctas y que la IA no se rompa al crecer el tablero.
+
+**Decisión.** `domain::Board(side, k)` con `3 ≤ side ≤ 15` y `3 ≤ k ≤ side`.
+Las líneas ganadoras se generan con `all_lines(n, k)` (filas, columnas y las
+dos diagonales de todas las ventanas posibles). El juego guarda `side` y `k` en
+el registro binario (formato v2) para que una partida se pueda reproducir tal
+cual.
+
+**Coste.** La IA necesita poda y profundidad adaptativa; el minimax exacto solo
+es viable en 3×3.
+
+**Estado.** Aceptada.
+
+---
+
+## ADR-03 · IA de tres niveles con minimax alfa-beta
+
+**Contexto.** Un rival invencible aburre; un rival aleatorio es fácil de
+ganar. Hace falta una escalera de dificultad.
+
+**Decisión.** `ai::Engine` con tres niveles: **Fácil** (aleatorio con el PRNG
+propio), **Normal** (gana si puede, bloquea si toca) e **Invencible**
+(minimax con poda alfa-beta, profundidad según tamaño del tablero, con
+contador de nodos visible). El motor recibe siempre una semilla explícita.
+
+**Coste.** El nivel invencible es costoso en tableros grandes: se limita la
+profundidad y se muestra el número de nodos para que el coste sea visible.
+
+**Estado.** Aceptada.
+
+---
+
+## ADR-04 · PRNG propio, sin `std::mt19937`
+
+**Contexto.** La promesa del proyecto es **reproducibilidad byte a byte**:
+misma semilla, misma partida, en cualquier máquina. `std::mt19937` y
+`std::uniform_int_distribution` no están garantizados entre implementaciones de
+la biblioteca estándar.
+
+**Decisión.** `libs/rng` implementa un PRNG propio (xorshift/PCG simplificado)
+con semilla de 64 bits, determinista y portable. Nada de `std::random_device`
+en las partidas (solo se usa para el id de red, que no afecta al juego).
+
+**Coste.** Hay que mantenerlo y probarlo (hay una suite dedicada).
+
+**Estado.** Aceptada. Ver `docs/REPRODUCIBILIDAD.md`.
+
+---
+
+## ADR-05 · Registro binario versionado con suma FNV-1a
+
+**Contexto.** El juego guarda y reproduce partidas. El formato debe ser
+determinista, compacto y a prueba de corrupción.
+
+**Decisión.** `libs/record`: magia `TTT1`, versión `uint16`, semilla, nivel,
+jugador inicial, `side`, `k`, número de jugadas, jugadas y suma FNV-1a de 64
+bits. Formato v2 (19 bytes de cabecera); los ficheros v1 se rechazan.
+
+**Coste.** No es legible a simple vista (se documenta el layout en
+`docs/REPRODUCIBILIDAD.md`) y hay que subir la versión si cambia.
+
+**Estado.** Aceptada.
+
+---
+
+## ADR-06 · Fuente vectorial por trazos y dibujo por triángulos
+
+**Contexto.** Un proyecto sin dependencias externas es fácil de compilar en
+cualquier sitio (Linux, Windows, WebAssembly). Usar `SDL_ttf` o imágenes
+requeriría fuentes y assets externos.
+
+**Decisión.** `apps/sdl/src/font.{hpp,cpp}`: glifos definidos como trazos
+poligonales y un motor de trazado que convierte texto en triángulos.
+`gfx::Canvas` acumula vértices y los dibuja de una vez con
+`SDL_RenderGeometry`. Todo el arte (iconos, fichas, confeti, fondos) son
+primitivas vectoriales.
+
+**Coste.** Hay que dibujar los glifos a mano y el texto es más lento que con
+una fuente rasterizada (irrelevante a esta escala). A cambio: cero assets y
+cero dependencias de fuentes.
+
+**Estado.** Aceptada.
+
+---
+
+## ADR-07 · Supersampling 2× en vez de MSAA
+
+**Contexto.** Los bordes de los polígonos se ven dentados; el renderizador
+software (WebAssembly, CI headless) no tiene MSAA.
+
+**Decisión.** Con «calidad ALTA» la escena se dibuja al doble de tamaño
+(`Canvas::scale = 2`) en una textura 1120×1560 y se reduce a 560×780 con
+filtrado lineal. El coste es el de dibujar cuatro veces más píxeles, no de
+configurar el driver.
+
+**Coste.** Funciona igual en todos los renderizadores, pero duplica el trabajo
+gráfico. Se puede apagar en configuración.
+
+**Estado.** Aceptada. (Ojo: el escalado lo hace el `Canvas`, no
+`SDL_RenderSetScale`: si se usan los dos se dibuja a 4× y se corta la escena.)
+
+---
+
+## ADR-08 · Red LAN sin servidor, sobre UDP con ACK y sesión
+
+**Contexto.** Dos personas en la misma red quieren jugar sin instalar un
+servidor, sin cuentas y sin depender de un tercero. UDP no garantiza entrega ni
+orden.
+
+**Decisión.** `libs/net` (protocolo v2 de 16 bytes: tipo, celda, secuencia, id,
+peer, sesión) + `apps/sdl/src/netplay.{hpp,cpp}`:
+- Descubrimiento por `HELLO` broadcast (o directo con `--unir IP`).
+- Handshake `HELLO` + `HELLO_ACK`; rol = id mayor → X (ambos lados calculan lo mismo).
+- Cada `MOVE` lleva número de secuencia y se reenvía cada 400 ms hasta recibir
+  `ACK` (máximo 5 reintentos). Una jugada duplicada no se aplica dos veces.
+- Cada instancia tiene una `session` aleatoria: si el rival la cambia, el otro
+  lo detecta, se reinicia la partida y ambos renegocian. Así se reconecta solo.
+- Si el rival deja de contestar 3 s o manda `BYE`, la sesión se pierde y se
+  vuelve a buscar rival (sin cerrar el socket).
+
+**Coste.** Más estados y pruebas que con «UDP y ya». Sin cifrado (la red local
+se asume de confianza): es un juego, no un banco.
+
+**Estado.** Aceptada. Diagrama abajo.
+
+---
+
+## ADR-09 · Un solo controlador para SDL y Web
+
+**Contexto.** El juego tiene dos frontends (escritorio y navegador) y la
+tentación de duplicar la lógica es grande.
+
+**Decisión.** `apps/sdl/src/app.{hpp,cpp}` es el controlador: máquina de
+pantallas, entrada, turnos de la IA, red, historial, ajustes. El frontend SDL
+(`main.cpp`) y el web (`apps/web/src/main.cpp`) solo abren ventana, reparten
+eventos y presentan. `apps/web/CMakeLists.txt` compila los mismos `.cpp`.
+
+**Coste.** El controlador depende de SDL (tipos de eventos y `SDL_Renderer`).
+Para el web eso es natural; para pruebas sin pantalla se usa el driver `dummy`.
+
+**Estado.** Aceptada.
+
+---
+
+## ADR-10 · Escena lógica de 560×780 y ventana redimensionable
+
+**Contexto.** La interfaz está diseñada a un tamaño fijo; impedir redimensionar
+es incómodo y el mismo código debe servir para el lienzo del navegador, que se
+escala con CSS.
+
+**Decisión.** La escena se dibuja siempre en un espacio lógico de 560×780. La
+ventana puede tener cualquier tamaño: `viewport::letterbox()` calcula el
+rectángulo destino (centrado, sin deformar) y `viewport::to_logical()` traduce
+las coordenadas del ratón. Las bandas negras se recortan al borde.
+
+**Coste.** Un paso extra de copiado por frame y dos funciones que probar
+(están en `tests/test_flujo.cpp`).
+
+**Estado.** Aceptada.
+
+---
+
+## ADR-11 · CI en cuatro trabajos + web en Pages
+
+**Contexto.** El autor no tiene PC; la nube es su banco de pruebas. Todo lo que
+se pueda verificar automáticamente debe verificarse solo.
+
+**Decisión.** `.github/workflows/ci.yml`: `motor-y-consola` (g++ y clang++ con
+`-Werror`), `grafico` (SDL2: capturas de las 6 pantallas, 16:9, calidad alta,
+ctest, netplay con dos instancias reales, reproducibilidad), `sanitizadores`
+(ASan + UBSan) y `cobertura` (gcov con `tools/cobertura.py`), más
+`determinismo` (objetos idénticos entre compilaciones). `web.yml` compila con
+Emscripten y publica en GitHub Pages.
+
+**Coste.** Los trabajos tardan unos minutos. A cambio, un push rojo dice
+exactamente qué se rompió.
+
+**Estado.** Aceptada.
+
+---
+
+## ADR-12 · Persistencia en el navegador con `localStorage`
+
+**Contexto.** El MEMFS de Emscripten es volátil: al recargar se pierden los
+ajustes y el historial. El juego de escritorio ya guarda dos ficheros de texto
+(`configuracion.txt`, `historial.txt`).
+
+**Decisión.** El frontend web espeja esos dos ficheros en `localStorage`
+(`ttt_config`, `ttt_history`) con `EM_ASM`: los restaura al arrancar y los
+vuelve a guardar cuando la huella del estado cambia. El formato no cambia: es
+el mismo texto que usa el escritorio.
+
+**Coste.** Unas líneas de JavaScript dentro de C++ (`EM_ASM`). Si el navegador
+no tiene `localStorage` (modo privado), se juega igual, sin persistencia.
+
+**Estado.** Aceptada.
+
+---
+
+## ADR-13 · Textos de interfaz en una librería `i18n` con cambio de idioma en caliente
+
+**Contexto.** El juego es «Tres en Raya» y se juega en español, pero la interfaz
+se comparte entre escritorio, consola y navegador, y el mismo código se usa en
+capturas de CI y en la demo web. Meter los textos en `view.cpp` (como cadenas
+sueltas) obliga a tocar el dibujo para traducir cualquier cosa y rompe la
+separación de capas.
+
+**Decisión.** Una librería nueva, `libs/i18n/`, con una **tabla de claves**
+(`Entry{clave, español, inglés}`) y un único estado global: el idioma activo.
+El código pide textos por clave (`i18n::t("menu.level")`), nunca por cadena
+literal, y el cambio de idioma es `i18n::set_language()`, así que el siguiente
+frame ya se dibuja en el otro idioma (sin reiniciar ni recargar nada). Las
+claves están en inglés; los textos, en español y en inglés. La librería no tiene
+E/S ni dependencias: el idioma lo fija el frontend desde `configuracion.txt`
+(`language=0|1`) o la línea de comandos (`--idioma es|en`), y la interfaz lo
+cambia con el botón `ES/EN`, la fila IDIOMA de la configuración, la tecla `L` o
+la opción `5` de la consola. La página web sincroniza su HTML con el mismo
+idioma (`window.TTT_setLang`).
+
+**Alternativas descartadas.** Guardar los textos en un JSON/csv y leerlos en
+tiempo de ejecución (añade E/S y un fichero que hay que empaquetar; además el
+juego ya es autocontenido); usar `gettext` (dependencia externa y `msgfmt`, que
+rompe la regla de cero dependencias); traducir en el dibujo con `if (idioma)`
+(ensucia cada escena).
+
+**Coste.** Una búsqueda lineal en una tabla de ~110 entradas por texto pedido
+(unas pocas llamadas por frame: despreciable frente al dibujo) y la disciplina
+de no escribir literales en la interfaz; `test_i18n` vigila que ninguna clave
+quede sin traducción.
+
+**Estado.** Aceptada.
+
+---
+
+## ADR-14 · La interfaz es 100 % vectorial (sin bitmaps) y con efectos procedurales
+
+**Contexto.** Ya no se usaban bitmaps para las fichas ni para el texto, pero los
+botones y las tarjetas seguían siendo rectángulos planos, y los efectos se
+limitaban a confeti y *shake*.
+
+**Decisión.** Todo lo que se ve son primitivas geométricas dibujadas en un único
+lote de triángulos (`SDL_RenderGeometry`): rectángulos redondeados, cápsulas,
+arcos, círculos con halo radial, destellos de cuatro puntas (`sparkle`),
+estrellas (`star`), halos exteriores por capas (`glow_round_rect`) y la fuente de
+trazos. Los efectos nuevos son **procedurales y deterministas** (senos y
+módulo sobre `ui.anim_now`): barrido de luz por el borde de las tarjetas, halos
+pulsantes en hover, aparición escalonada de las celdas al entrar en la partida,
+estrellas que titilan, órbitas punteadas, viñeta y destello que recorre la línea
+ganadora. No hay texturas ni `SDL_gfx`; el resultado es idéntico en cada
+captura (CI) y en cada máquina.
+
+**Alternativas descartadas.** `SDL_gfx` o imágenes PNG (rompen la regla de cero
+dependencias y el autocontenido del juego); shaders (no existen en el renderer
+software ni en Emscripten sin GL); animaciones con números aleatorios (rompen
+la reproducibilidad de las capturas).
+
+**Coste.** Más vértices por frame (sigue siendo un solo lote por escena, con
+supersampling 2× incluido) y más código de dibujo; el reloj de animación debe
+seguir siendo `ui.anim_now` (monótono, fijado por el controlador) para que las
+capturas sean reproducibles.
+
+**Estado.** Aceptada.
+
+---
+
+## ADR-15 · La web se compila con el puerto SDL2 de Emscripten y se verifica en Chromium
+
+**Contexto.** El frontend web estaba escrito pero **nunca se había compilado**:
+no había `emcc` en la máquina del autor y el CI no se había ejecutado. Al
+compilarlo de verdad (Emscripten 7.0.5) aparecieron cinco fallos que solo se
+ven al enlazar: rutas `../libs/…` equivocadas en `apps/web/CMakeLists.txt`, una
+librería CMake `emscripten` que no existe, un `shell.html` con un marcador
+`{{{ Canvas }}}` inexistente y sin `{{{ SCRIPT }}}`, `-sEXPORTED_RUNTIME_METHODS`
+pasado con comillas literales y una persistencia que llamaba a
+`FS.readFileSync` (eliminado en Emscripten 7) sobre un `Module.FS` no exportado.
+
+**Decisión.** (1) En Emscripten **no se compila SDL2**: se usa el puerto oficial
+de emsdk (`-sUSE_SDL=2`), que instala su `sdl2-config.cmake` en el sysroot;
+`find_package(SDL2)` lo localiza en modo config (`CMAKE_FIND_PACKAGE_PREFER_CONFIG`).
+(2) La salida se llama `index.html` (`OUTPUT_NAME index`) para que GitHub Pages
+sirva la raíz. (3) El `shell.html` lleva un `<canvas id="canvas">` real, pasa
+`Module.canvas` y termina con `{{{ SCRIPT }}}`. (4) El MEMFS se lee y escribe con
+las primitivas síncronas (`FS.stat/open/read/write/close`) desde dos helpers del
+shell (`window.TTT_fsRead`, `window.TTT_fsWrite`) y `FS` se exporta con
+`-sEXPORTED_RUNTIME_METHODS=FS`. (5) El build se verifica en un Chromium
+headless con `tools/web_smoke.py` (partida completa, historial en `localStorage`,
+idioma con `L` y consola limpia) antes de publicar en Pages.
+
+**Alternativas descartadas.** Compilar SDL2 desde fuente con Emscripten en CI
+(más lento y frágil, y el puerto ya lo trae emsdk); `FS.readFileSync` o
+`-sFORCE_FILESYSTEM` (no existen en Emscripten 7); pasar las cadenas por
+`ccall`/`UTF8ToString` (obliga a exportar más métodos de runtime y no aporta
+nada); dejar la verificación solo en CI sin probarla en local.
+
+**Coste.** Dependemos del puerto SDL2 de emsdk (versión 2.32.10, licencia zlib,
+la misma que SDL2); el shell HTML tiene que mantener los helpers `TTT_fs*`, y la
+prueba de humo añade ~1 minuto al job de web (instala Playwright y Chromium).
+
+**Estado.** Aceptada.
+
+---
+
+## Diagramas
+
+### Módulos y dependencias
+
+```mermaid
+graph TD
+    domain[domain · reglas N×N·K] --> ai[ai · IA minimax]
+    rng[rng · PRNG propio] --> ai
+    ai --> game[game · sesión y turnos]
+    domain --> game
+    domain --> record[record · binario v2]
+    ai --> record
+    game --> record
+    domain --> stats[stats · historial]
+    ai --> stats
+    net[net · UDP LAN] --> netplay[netplay · ACK y reconexión]
+    netplay --> app[app · controlador único]
+    game --> app
+    stats --> app
+    sound[sound · sintetizador] --> app
+    view[view + gfx + font · dibujo] --> app
+    app --> sdl[apps/sdl · ventana SDL2]
+    app --> web[apps/web · WebAssembly]
+```
+
+### Protocolo de red (netplay v2)
+
+```mermaid
+sequenceDiagram
+    participant A as Instancia A (X)
+    participant B as Instancia B (O)
+    A->>B: HELLO (id, sesión)
+    B->>A: HELLO_ACK (id, peer)
+    A->>B: HELLO_ACK (id, peer)
+    Note over A,B: ambos listos: rol = id mayor → X
+    A->>B: MOVE celda=4 seq=1
+    B-->>A: ACK seq=1
+    B->>A: MOVE celda=0 seq=1
+    Note over A,B: si el ACK se pierde, B reenvía a los 400 ms (máx. 5)
+    A-->>B: ACK seq=1
+    Note over A,B: si el rival reinicia, cambia su `session`: se avisa y ambos renegocian
+    B->>A: BYE (al salir al menú)
+    Note over A: vuelve al menú con el tablero limpio
+```
+
+### Máquina de pantallas de la interfaz
+
+```mermaid
+stateDiagram-v2
+    [*] --> Menu
+    Menu --> Playing: 1 jugador / 2 jugadores / online
+    Menu --> Configuracion: CONFIGURACION
+    Menu --> Estadisticas: ESTADISTICAS
+    Configuracion --> Menu: VOLVER / ESC
+    Estadisticas --> Menu: VOLVER / ESC
+    Playing --> Resultado: fin de ronda
+    Resultado --> Playing: REVANCHA (Nueva ronda)
+    Resultado --> Menu: MENÚ
+    Playing --> Menu: ESC (en online envía BYE)
+    Playing --> Playing: rival perdido → busca de nuevo (misma sesión)
+    Playing --> Resultado: reconexión → partida nueva
+```
+
+### Supersampling y ventana (cadena de presentación)
+
+```mermaid
+graph LR
+    A[app.render 560×780] --> B{calidad ALTA}
+    B -- sí --> C[Canvas::scale=2 → textura 1120×1560]
+    B -- no --> D[textura 560×780]
+    C --> E[reducción lineal a 560×780]
+    D --> F[scene_tex 560×780]
+    E --> F
+    F --> G[SDL_RenderCopy a la ventana]
+    G --> H[letterbox centrado + bandas negras]
+```
