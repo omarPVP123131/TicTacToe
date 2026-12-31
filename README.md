@@ -1,155 +1,153 @@
-# Tres en Raya (Tic-Tac-Toe) — C++17 + SDL2
+# Tres en Raya (gato) — C++17 + SDL2
 
 [![CI](https://github.com/omarPVP123131/TicTacToe/actions/workflows/ci.yml/badge.svg)](https://github.com/omarPVP123131/TicTacToe/actions/workflows/ci.yml)
 [![Web](https://github.com/omarPVP123131/TicTacToe/actions/workflows/web.yml/badge.svg)](https://github.com/omarPVP123131/TicTacToe/actions/workflows/web.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Licencia: MIT](https://img.shields.io/badge/Licencia-MIT-green.svg)](LICENSE)
 
-A tic-tac-toe game on an **N×N board with K in a row**, built with a **modular
-per-library architecture** (like Rust crates): every module has a single
-responsibility, nothing is monolithic. Three AI levels (including an
-**unbeatable** alpha-beta minimax), **serverless LAN multiplayer** (two
-instances over UDP), a full **settings screen** (theme, background, animations,
-quality, board N×N/K, sound, **Spanish/English language**) and three frontends:
-**console**, **SDL2** and **WebAssembly**. The graphical version is playable end
-to end with mouse or keyboard: menu, game with scoreboard, result screen with
-rematch, statistics and animations.
-Designed for **byte-for-byte reproducibility**: the same seed produces the same
-game on any machine.
+Juego de **tres en raya (gato)** en **NxN con K en línea** con **arquitectura
+modular por librerías** (equivalente a crates): cada módulo tiene una
+responsabilidad única, sin estructura monolítica. IA con tres niveles
+(incluida una **invencible** con minimax alpha-beta), **multijugador LAN sin
+servidor** (dos instancias por UDP), **configuración gráfica** (temas, fondo,
+animaciones, calidad, tablero N×N/K, sonido, **idioma español/inglés**) y tres
+frontends: **consola**, **SDL2** y **WebAssembly**. La versión gráfica es jugable de principio a fin
+con ratón o teclado: menú, partida con marcador, resultado con revancha,
+estadísticas y animaciones.
+Diseñado para **reproducibilidad byte a byte**: la misma semilla produce la
+misma partida en cualquier máquina.
 
-![Main menu](capturas/menu.png)
+![Menú principal](screenshots/menu.png)
 
 | | |
 |---|---|
-| ![Game](capturas/playing.png) | ![Result](capturas/result.png) |
-| ![Statistics](capturas/stats.png) | ![Settings](capturas/settings.png) |
-| ![LAN online](capturas/online.png) | ![5×5 with K=5](capturas/playing_5x5.png) |
-| ![Menu in English](capturas/menu_en.png) | ![Settings in English](capturas/settings_en.png) |
+| ![Partida](screenshots/playing.png) | ![Resultado](screenshots/result.png) |
+| ![Estadísticas](screenshots/stats.png) | ![Configuración](screenshots/settings.png) |
+| ![Online LAN](screenshots/online.png) | ![5×5 con K=5](screenshots/playing_5x5.png) |
+| ![Menú en inglés](screenshots/menu_en.png) | ![Configuración en inglés](screenshots/settings_en.png) |
 
-16:9 window (letterbox, 560×780 scene scaled without distortion):
+Ventana 16:9 (letterbox, escena 560×780 escalada sin deformar):
 
-![16:9 window](capturas/ventana_16x9.png)
+![Ventana 16:9](screenshots/ventana_16x9.png)
 
-> Español → [`README.es.md`](README.es.md)
+## Características
 
-## Features
+- **Tablero NxN con K en línea** (`3×3·K3`, `4×4·K4`, `5×5·K4`, `5×5·K5`): el
+  dominio generaliza las reglas y la IA (minimax exacto en 3×3, búsqueda con
+  profundidad + evaluación en tableros grandes).
+- **IA de tres niveles**: Fácil, Normal (gana/bloquea) e **Invencible** (minimax
+  con poda **alpha-beta**, con contador de nodos visible en pantalla).
+- **Multijugador en red local (LAN)** sin servidor: dos instancias se
+  descubren por UDP broadcast (o con `--unir IP`), juegan su partida y se
+  despiden con `BYE`. El protocolo es fiable aunque UDP no lo sea: cada jugada
+  lleva número de secuencia y se reenvía hasta recibir `ACK`; si el rival se
+  cae o reinicia, la partida se **reconecta sola** (ver
+  [Jugar en red](#jugar-en-red-lan)).
+- **Selector de idioma (español / inglés)**: todos los textos viven en la
+  librería `i18n` (tabla por claves) y se cambian **en caliente** sin reiniciar:
+  con el botón `ES/EN` de la esquina, la fila **IDIOMA** de la configuración o la
+  tecla `L`. También cambia la página web (título, pista y pie) y la consola
+  (opción `5`). El idioma se guarda en `configuracion.txt` y se puede fijar
+  desde la línea de comandos (`--idioma en`).
+- **Configuración gráfica** en la propia interfaz: tema (oscuro / claro / retro),
+  fondo animado, animaciones, calidad (normal o **alta con supersampling 2×**),
+  contador de nodos de la IA, sonido, tamaño del tablero, K e **idioma**. Los
+  cambios se aplican al instante y se guardan solos en `configuracion.txt`.
+- **Interfaz 100 % vectorial** (ni un bitmap): fuente de trazo propia (sin
+  SDL_ttf), iconos de trazo, botones y píldoras redondeados, halos neón,
+  degradados, confeti y *shake* al ganar, más efectos animados nuevos — **barrido
+  de luz** por los bordes de las tarjetas, **halos pulsantes** en hover, **aparición
+  escalonada** de las celdas, **destellos** de cuatro puntas, órbitas punteadas,
+  viñeta, y el destello que recorre la línea ganadora — dibujados en lotes con
+  `SDL_RenderGeometry`.
+- **Deshacer** jugada: botón `DESHACER` o tecla `Z` (usa `game::Session::undo()`).
+- **Historial y estadísticas** por nivel en `historial.txt` (librería `stats`),
+  con pantalla `ESTADISTICAS`.
+- **Sonido** con sintetizador propio (`libs/sound/`): `tick`, `click`, `victory` y
+  `draw`, sin SDL_mixer y sin archivos externos. Botón de silencio.
+- **Accesibilidad** por teclado (flechas + Enter, atajos 1-9 / N / Z) y ratón.
+- **Ventana redimensionable**: la escena se dibuja en un espacio lógico de
+  560×780 y se escala con *letterbox* (bandas negras) a cualquier tamaño, sin
+  deformarse; el ratón se traduce a coordenadas lógicas. También sirve para
+  lienzos de navegador de cualquier proporción.
+- **Persistencia en el navegador**: ajustes e historial se guardan en
+  `localStorage` (mismos ficheros de texto que en escritorio).
+- Reproducibilidad **byte a byte** (misma semilla = misma partida).
 
-- **N×N board with K in a row** (`3×3·K3`, `4×4·K4`, `5×5·K4`, `5×5·K5`): the
-  domain generalises the rules and the AI (exact minimax on 3×3, depth-limited
-  search + evaluation on larger boards).
-- **Three AI levels**: Easy, Normal (wins/blocks) and **Unbeatable** (minimax
-  with **alpha-beta** pruning, node counter visible on screen).
-- **LAN multiplayer without a server**: two instances find each other over UDP
-  broadcast (or join directly with `--join IP`), play their game and say goodbye
-  with `BYE`. The protocol is reliable even though UDP is not: every move
-  carries a sequence number and is retransmitted until its `ACK` arrives; if the
-  peer drops or restarts, the game **reconnects automatically** (see
-  [Playing over LAN](#playing-over-lan)).
-- **Language switch (Spanish / English)**: every UI string lives in the `i18n`
-  library (a key table) and changes **at runtime** without restarting: with the
-  `ES/EN` corner button, the **LANGUAGE** row in settings or the `L` key. The web
-  page (title, hint, footer) follows too, and so does the console (option `5`).
-  The language is saved in `configuracion.txt` and can be set from the command
-  line (`--language en`).
-- **Graphics settings** inside the UI: theme (dark / light / retro), animated
-  background, animations, quality (normal or **high with 2× supersampling**), AI
-  node counter, sound, board size, K and **language**. Changes apply instantly
-  and are saved to `configuracion.txt`.
-- **100% vector UI** (not a single bitmap): own stroke font (no SDL_ttf), stroke
-  icons, rounded buttons and pills, neon glows, gradients, confetti and shake on
-  win, plus new animated effects — **light sweep** along card edges, **pulsing
-  hover halos**, **staggered cell reveal**, four-point **sparkles**, dotted
-  orbits, vignette and a spark running along the winning line — drawn in batches
-  with `SDL_RenderGeometry`.
-- **Undo** a move: `DESHACER` button or the `Z` key (`game::Session::undo()`).
-- **History and statistics** per level in `historial.txt` (`stats` library),
-  shown on the `ESTADISTICAS` screen.
-- **Sound** with a built-in synthesiser (`libs/sound/`): `tick`, `click`,
-  `victory` and `draw`, no SDL_mixer and no external files. Mute button.
-- **Keyboard accessibility** (arrows + Enter, shortcuts 1-9 / N / Z) and mouse.
-- **Resizable window**: the scene is drawn in a logical 560×780 space and scaled
-  with letterbox (black bars) to any size without distortion; the mouse is mapped
-  back to logical coordinates. It also works on browser canvases of any aspect
-  ratio.
-- **Browser persistence**: settings and history are saved in `localStorage`
-  (same text files as on desktop).
-- **Byte-for-byte reproducibility** (same seed = same game).
+## Idioma (español / inglés)
 
-## Language (Spanish / English)
+Todos los textos de la interfaz salen de la librería `i18n` (una tabla de
+claves con una entrada por idioma): `i18n::t("menu.level")` devuelve `NIVEL` o
+`LEVEL` según el idioma activo. Se cambia **en caliente**, sin reiniciar:
 
-Every UI string comes from the `i18n` library (one key table, one entry per
-language): `i18n::t("menu.level")` returns `NIVEL` or `LEVEL` depending on the
-active language. It changes **at runtime**:
+- Botón `ES` / `EN` de la esquina superior derecha (menú y partida).
+- Fila **IDIOMA** de la configuración.
+- Tecla `L` en cualquier pantalla.
+- En la consola, opción `5` del menú.
 
-- `ES` / `EN` corner button (menu and game).
-- **IDIOMA** row in settings.
-- `L` key on any screen.
-- Console: menu option `5`.
+El idioma se guarda en `configuracion.txt` (`language=0|1`), se recarga al
+arrancar y se puede fijar desde la línea de comandos (`--idioma es|en`). La
+página web (título, pista, pie y atributo `lang`) sigue el mismo idioma.
 
-The language is saved in `configuracion.txt` (`language=0|1`), reloaded at
-startup and can be set from the command line (`--idioma es|en`). The web page
-(title, hint, footer and `lang` attribute) follows the same language.
+Añadir un texto nuevo es añadir una entrada `Entry{clave, español, inglés}` en
+`libs/i18n/src/i18n.cpp` y usar la clave en `view.cpp`, `app.cpp`, `netplay.cpp`
+o la consola; `test_i18n` falla si alguna clave no tiene texto en los dos
+idiomas.
 
-Adding a new string means adding one `Entry{key, spanish, english}` row in
-`libs/i18n/src/i18n.cpp` and using the key in `view.cpp`, `app.cpp`,
-`netplay.cpp` or the console; `test_i18n` fails if any key lacks text in either
-language.
+> Las claves de `configuracion.txt` están en inglés (`theme`, `background`,
+> `animations`, `quality`, `nodes`, `sound`, `board`, `k`, `level`, `language`).
+> Las antiguas en español (`tema`, `fondo`, `animaciones`, `calidad`, `nodos`,
+> `sonido`, `tablero`, `nivel`, `idioma`) se siguen leyendo por compatibilidad.
 
-> `configuracion.txt` keys are in English (`theme`, `background`, `animations`,
-> `quality`, `nodes`, `sound`, `board`, `k`, `level`, `language`). The old
-> Spanish keys (`tema`, `fondo`, `animaciones`, `calidad`, `nodos`, `sonido`,
-> `tablero`, `nivel`, `idioma`) are still read for compatibility.
-
-## Project layout (organised by responsibility)
+## Estructura (organización por responsabilidades)
 
 ```
 TicTacToe/
-├── CMakeLists.txt              root workspace: pulls every library and app together
-├── libs/                       LIBRARIES (domain modules, no I/O)
-│   ├── domain/                pure rules (N×N board with K) → depends on nothing
-│   ├── rng/                   deterministic randomness      → depends on nothing
-│   ├── ai/                    AI / minimax                 → domain + rng
-│   ├── game/                  game session                 → domain + ai
-│   ├── record/                binary serialisation         → domain + ai + game
-│   ├── sound/                 fx synthesiser (WAV)         → depends on nothing
-│   ├── stats/                 history + statistics         → domain + ai
-│   ├── net/                   LAN UDP (discovery)          → depends on nothing
-│   └── i18n/                  ES/EN strings + active locale → depends on nothing
-│       Each library has:
+├── CMakeLists.txt              workspace raíz: reúne todas las librerías y apps
+├── libs/                       LIBRERÍAS (módulos de dominio, sin E/S)
+│   ├── domain/                reglas puras (tablero N×N con K) → no depende de nada
+│   ├── rng/                   aleatoriedad determinista       → no depende de nada
+│   ├── ai/                    IA / minimax                    → domain + rng
+│   ├── game/                  sesión de juego                 → domain + ai
+│   ├── record/                serialización binaria           → domain + ai + game
+│   ├── sound/                 sintetizador de fx (WAV)        → no depende de nada
+│   ├── stats/                 historial + estadísticas        → domain + ai
+│   ├── net/                   red local UDP (descubrimiento)    → no depende de nada
+│   └── i18n/                  textos ES/EN e idioma activo     → no depende de nada
+│       Cada librería tiene:
 │       ├── CMakeLists.txt
-│       ├── include/<lib>/*.hpp   public API (what others see)
-│       └── src/*.cpp             implementation (private)
-├── apps/                       FRONTENDS (executables, consume libraries)
-│   ├── console/               terminal UI  (tresenraya_console [N] [K])
-│   ├── sdl/                   SDL2 graphical UI: ui.hpp (model), font/gfx
-│   │                          (stroke font + vector drawing), view (scenes),
-│   │                          app (controller), netplay (network), viewport
-│   │                          (scale/letterbox), main (shell)
-│   └── web/                   WebAssembly build: same controller and drawing
-├── tests/                      one test suite per library
-├── docs/                       documentation (in Spanish)
-│   ├── ARQUITECTURA.md        architecture and dependencies
-│   ├── DECISIONES.md          ADRs: why it is built this way (+ mermaid diagrams)
-│   ├── REPRODUCIBILIDAD.md    own PRNG, fingerprint, record format
-│   ├── GUIAS.md               build, test, branch workflow, definition of done
-├── scripts/run.sh             build and run in one command (sdl|console|test|web)
-├── tools/cobertura.py         gcov coverage (no lcov)
-├── tools/web_smoke.py         headless Chromium smoke test for the web build
-├── .github/workflows/         ci.yml (gcc/clang, SDL2, netplay, ASan/UBSan, coverage, Windows)
-│                              binarios.yml (Linux + Windows → artefacts and Releases)
-│                              web.yml (Emscripten → GitHub Pages + web artefact)
-├── PLAN.md                    roadmap by milestones (Spanish)
-├── CONTRIBUTING.md            how to contribute (Spanish)
-├── LICENSE                    MIT
-└── capturas/                  real screenshots of the game (PNG)
+│       ├── include/<lib>/*.hpp   API pública (lo que ven los demás)
+│       └── src/*.cpp             implementación (privada)
+├── apps/                       FRONTENDS (ejecutables, consumen librerías)
+│   ├── console/               interfaz de terminal  (tresenraya_console [N] [K])
+│   ├── sdl/                   interfaz gráfica SDL2: ui.hpp (modelo), font/gfx
+│   │                          (fuente + dibujo vectorial), view (escenas),
+│   │                          app (controlador), netplay (red), viewport
+│   │                          (escala/letterbox), main (armazón)
+│   └── web/                   versión WebAssembly: mismo controlador y dibujo
+├── tests/                      PRUEBAS por librería
+├── docs/                       documentación
+│   ├── ARQUITECTURA.md         arquitectura y dependencias
+│   ├── DECISIONES.md           ADR: por qué está hecho así (+ diagramas mermaid)
+│   ├── REPRODUCIBILIDAD.md     PRNG propio, huella, formato de registro
+│   └── GUIAS.md                compilar, probar, flujo de ramas, DoD
+├── scripts/run.sh              compilar y ejecutar en un comando (sdl|console|test|web)
+├── tools/cobertura.py          cobertura con gcov (sin lcov)
+├── .github/workflows/          ci.yml (gcc/clang, SDL2, netplay, ASan/UBSan, cobertura, Windows)
+│                               binarios.yml (Linux + Windows → artefactos y Releases)
+│                               web.yml (Emscripten → GitHub Pages + artefacto web)
+├── PLAN.md                     hoja de ruta por hitos
+├── CONTRIBUTING.md             cómo contribuir
+├── LICENSE                     MIT
+└── screenshots/                   capturas reales del juego (PNG)
 ```
 
-The golden rule: **no library performs I/O** and each module depends only on what
-it needs. Changing the graphics frontend does not touch a single line of rules.
-See [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md) (Spanish).
+La regla de oro: **ninguna librería tiene E/S** y cada módulo depende solo de lo
+que necesita. Cambiar de interfaz gráfica no toca ni una línea de reglas. Ver
+[`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md).
 
-## Building
+## Compilar
 
-### Console (fastest, no dependencies)
+### Consola (lo más rápido, sin dependencias)
 
 ```bash
 g++ -std=c++17 -O2 -Ilibs/domain/include -Ilibs/rng/include \
@@ -162,7 +160,7 @@ g++ -std=c++17 -O2 -Ilibs/domain/include -Ilibs/rng/include \
 ./tresenraya
 ```
 
-### With CMake (every library + apps + tests)
+### Con CMake (todas las librerías + apps + pruebas)
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -170,7 +168,7 @@ cmake --build build -j4
 ctest --test-dir build --output-on-failure
 ```
 
-### Graphical version (SDL2)
+### Versión gráfica (SDL2)
 
 ```bash
 sudo apt-get install -y libsdl2-dev   # Debian/Ubuntu/Codespaces
@@ -179,128 +177,125 @@ cmake --build build -j4
 ./build/apps/sdl/tresenraya_sdl
 ```
 
-> On machines without the system package, if you built SDL2 from source, point
-> at its path: `SDL2_STATIC_DIR=/path/to/build cmake -S . -B build`.
+> En entornos sin el paquete del sistema, si compilabas SDL2 desde fuente,
+> indica su ruta: `SDL2_STATIC_DIR=/ruta/al/build cmake -S . -B build`.
 
-### Install and run
+### Instalar y ejecutar
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4
-cmake --install build --prefix ~/.local   # binaries in ~/.local/bin + docs
-cpack --config build/CPackConfig.cmake    # source package .zip/.tar.gz
+cmake --install build --prefix ~/.local   # ejecutables en ~/.local/bin + docs
+cpack --config build/CPackConfig.cmake    # paquete fuente .zip/.tar.gz
 ```
 
-Or in a single command: `scripts/run.sh` (builds and opens the game),
-`scripts/run.sh test`, `scripts/run.sh console`, `scripts/run.sh web`.
+O de un solo comando: `scripts/run.sh` (compila y abre el juego), `scripts/run.sh test`,
+`scripts/run.sh console`, `scripts/run.sh web`.
 
-### Headless capture (for CI and visual tests)
+### Captura headless (para CI y pruebas visuales)
 
 ```bash
-# States: menu, playing, result, stats, settings, online (+ theme 0|1|2)
+# Estados: menu, playing, result, stats, settings, online (+ tema 0|1|2)
 SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
   ./build/apps/sdl/tresenraya_sdl --captura captura.bmp menu
 SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
-  ./build/apps/sdl/tresenraya_sdl --captura captura.bmp result 2   # retro theme
+  ./build/apps/sdl/tresenraya_sdl --captura captura.bmp result 2   # tema retro
 SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
   ./build/apps/sdl/tresenraya_sdl --captura captura.bmp menu 0 --ventana 1280 720   # 16:9
 SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
   ./build/apps/sdl/tresenraya_sdl --captura captura.bmp playing 0 --calidad 1      # 2x
 SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
-  ./build/apps/sdl/tresenraya_sdl --captura captura.bmp menu 0 --idioma en         # in English
+  ./build/apps/sdl/tresenraya_sdl --captura captura.bmp menu 0 --idioma en         # en inglés
 ```
 
-Options accept their Spanish **or English** names (`--captura|--capture`,
+Las opciones aceptan su nombre en español **o en inglés** (`--captura|--capture`,
 `--tema|--theme`, `--tablero|--board`, `--puerto|--port`, `--unir|--join`,
 `--autopiloto|--autopilot`, `--rondas|--rounds`, `--idioma|--language`,
 `--calidad|--quality`, `--ventana|--window`, `--sin-config|--no-config`).
 
-### Playing over LAN
+### Jugar en red (LAN)
 
-No server: each instance opens a UDP socket and the two find each other by
-broadcast (or one joins the other with `--join`). The higher id plays **X** and
-opens the round; moves travel as `MOVE` and `BYE` is sent on exit.
+No hay servidor: cada instancia abre un socket UDP y las dos se encuentran por
+broadcast (o una se une a la otra con `--unir`). El id mayor juega la **X** y
+abre la ronda; las jugadas viajan como `MOVE` y al salir se manda `BYE`.
 
-The protocol (v2, 16 bytes) is **reliable even though UDP is not**: every move
-carries a sequence number and is retransmitted every 400 ms until its `ACK`
-arrives (max 5 retries); a duplicated move is not applied twice; each instance
-carries a **random session** to detect that the peer restarted, and if the peer
-stops answering for 3 s the game looks for a new opponent without closing the
-socket (reconnection is automatic). See `docs/DECISIONES.md` (ADR-08).
+El protocolo (v2, 16 bytes) es **fiable aunque UDP no lo sea**: cada jugada lleva
+número de secuencia y se reenvía cada 400 ms hasta recibir su `ACK` (máximo 5
+reintentos); una jugada duplicada no se aplica dos veces; cada instancia lleva
+una **sesión aleatoria** para detectar que el rival se reinició, y si el rival
+deja de contestar 3 s la partida vuelve a buscar rival sin cerrar el socket
+(la reconexión es automática). Ver `docs/DECISIONES.md` (ADR-08).
 
 ```bash
-# Terminal 1 (host, listening on port 37777)
+# Terminal 1 (anfitrión, escucha en el puerto 37777)
 ./build/apps/sdl/tresenraya_sdl
 
-# Terminal 2 (joins terminal 1's IP; on the same machine: 127.0.0.1)
+# Terminal 2 (se une a la IP de la terminal 1; en la misma máquina: 127.0.0.1)
 ./build/apps/sdl/tresenraya_sdl --unir 192.168.1.20 --puerto 37778
 ```
 
-- On the same machine (or in CI) each instance needs a **different port**:
-  `--puerto 37777` and `--puerto 37778 --unir 127.0.0.1`.
-- `--autopiloto` makes an instance play by itself against another (end-to-end
-  automated test, see `ci.yml`).
-- If broadcast is blocked on your network, `--unir IP` sends the `HELLO` packet
-  straight to that address.
-- In the **browser** there are no UDP sockets: online mode says so and does not
-  apply.
+- En la misma máquina (o en CI) hace falta un **puerto distinto** por
+  instancia: `--puerto 37777` y `--puerto 37778 --unir 127.0.0.1`.
+- `--autopiloto` hace que una instancia juegue sola contra otra (prueba
+  automática de extremo a extremo, ver `ci.yml`).
+- Si el broadcast está bloqueado en la red, `--unir IP` envía el `HELLO`
+  directo a esa dirección.
+- En el **navegador** no hay sockets UDP: el modo online lo indica y no aplica.
 
-## Ready-to-play binaries (no build needed)
+## Binarios listos para jugar (sin compilar nada)
 
-Every CI run leaves two ready-to-use packages, each with its SHA-256:
+Cada ejecución de CI deja dos paquetes listos para usar, con su SHA-256:
 
-| Platform | File | How to play |
+| Plataforma | Archivo | Cómo se juega |
 |---|---|---|
 | Linux x86_64 | `tresenraya-2.3.0-linux-x86_64.tar.gz` | `tar xzf … && ./tresenraya_sdl` |
-| Windows x86_64 | `tresenraya-2.3.0-windows-x86_64.zip` | unzip and run `tresenraya_sdl.exe` |
+| Windows x86_64 | `tresenraya-2.3.0-windows-x86_64.zip` | descomprimir y ejecutar `tresenraya_sdl.exe` |
 
-- **Download**: **Actions** tab → latest run → *Artifacts* →
-  `binarios-linux-x86_64` / `binarios-windows-x86_64` (the web build is
-  `web-jugable`).
-- **Releases**: pushing a `v*` tag (e.g. `v2.3.0`) makes
-  `.github/workflows/binarios.yml` create a **Release** with both binaries
-  attached: <https://github.com/omarPVP123131/TicTacToe/releases>.
-- Each package carries `tresenraya_sdl`, `tresenraya_console` and `doc/` with
-  `README.md`, `LICENSE`, `CHANGELOG.md`, `CONTRIBUTING.md`, `PLAN.md` and the
-  four documents (architecture, guides, decisions, reproducibility).
-- Integrity: `sha256sum -c *.sha256` (Linux) or
+- **Descargar**: pestaña **Actions** → última ejecución → *Artifacts* →
+  `binarios-linux-x86_64` / `binarios-windows-x86_64` (la web va en `web-jugable`).
+- **Versiones**: al subir una etiqueta `v*` (p. ej. `v2.3.0`) el workflow
+  `.github/workflows/binarios.yml` crea la **Release** con los dos binarios
+  adjuntos: <https://github.com/omarPVP123131/TicTacToe/releases>.
+- Cada paquete lleva `tresenraya_sdl`, `tresenraya_console` y `doc/` con
+  `README.md`, `LICENSE`, `CHANGELOG.md`, `CONTRIBUTING.md`, `PLAN.md` y los
+  cuatro documentos (arquitectura, guías, decisiones, reproducibilidad).
+- Integridad: `sha256sum -c *.sha256` (Linux) o
   `Get-FileHash … -Algorithm SHA256` (Windows).
-- The binaries embed **static** SDL2 (and on Linux also static `libstdc++` and
-  `libgcc`): no SDL2 install and no dependencies to fetch.
+- Los ejecutables llevan SDL2 **estático** (y en Linux también `libstdc++` y
+  `libgcc` estáticos): no hay que instalar SDL2 ni dependencias.
 
-## Tests
+## Pruebas
 
 ```bash
 ctest --test-dir build --output-on-failure
 ```
 
-11 suites: `domain` (N×N-K rules), `rng` (determinism), `ai` (unbeatable +
-alpha-beta), `game` (turns/undo), `record` (byte for byte + checksum), `sound`
-(valid and deterministic WAV), `stats` (history and statistics), `net`
-(packets + UDP loopback), `netplay` (two real processes play a game over UDP +
-deterministic fake-clock scenario: ACK, retry, dedup, timeout and reconnect),
-`i18n` (runtime language switch and complete keys in both languages) and `flujo`
-(the whole controller: game against the AI, undo, rematch, statistics, settings
-round trip, language, mouse/keyboard and window geometry; only when SDL2 is
-available). **2 809 checks** in total.
+11 suites: `domain` (reglas N×N-K), `rng` (determinismo), `ai` (invencibilidad +
+alpha-beta), `game` (turnos/deshacer), `record` (byte a byte + suma), `sound`
+(WAV válido y determinista), `stats` (historial y estadísticas), `net`
+(empaquetado + loopback UDP), `netplay` (dos procesos reales juegan una partida
+por UDP + escenario determinista con reloj falso: ACK, reintento, deduplicado,
+timeout y reconexión), `i18n` (cambio de idioma en caliente y claves completas en
+los dos idiomas) y `flujo` (el controlador completo: partida contra la IA,
+deshacer, revancha, estadísticas, configuración ida y vuelta, idioma, ratón/teclado
+y geometría de ventana; solo si hay SDL2).
 
-Coverage is measured with `python3 tools/cobertura.py build` (gcov, no lcov).
+La cobertura se mide con `python3 tools/cobertura.py build` (gcov, sin lcov).
 
 ## CI
 
-Six jobs in `.github/workflows/ci.yml`: `motor-y-consola` (g++ and clang++ with
-`-Werror` + console with runtime language switch), `grafico` (Linux + SDL2:
-captures of the 6 screens in Spanish and English, 16:9, high quality, `ctest`,
-**netplay with two real instances** and reproducibility), `windows` (**MSVC** +
-static SDL2, `libs/net` with Winsock2, headless capture), `sanitizadores`
-(**ASan + UBSan**), `cobertura` (gcov) and `determinismo` (identical object
-files across builds). The web is built and deployed by `web.yml`. And
-`.github/workflows/binarios.yml` builds and packages the **ready-to-play
-binaries** for Linux and Windows (see the section above).
+Seis trabajos en `.github/workflows/ci.yml`: `motor-y-consola` (g++ y clang++ con
+`-Werror` + consola con idioma en caliente), `grafico` (Linux + SDL2: capturas de
+las 6 pantallas en español e inglés, 16:9, calidad alta, `ctest`, **netplay con
+dos instancias reales** y reproducibilidad),
+`windows` (**MSVC** + SDL2 estático, `libs/net` con Winsock2, captura headless),
+`sanitizadores` (**ASan + UBSan**), `cobertura` (gcov) y `determinismo`
+(objetos idénticos entre compilaciones). La web se compila y publica con
+`web.yml`. Y `.github/workflows/binarios.yml` compila y empaqueta los
+**binarios listos para jugar** de Linux y Windows (ver la sección anterior).
 
 ### Windows
 
-The game builds with **MSVC** (Visual Studio 2022, available on
-`windows-latest`):
+El juego compila con **MSVC** (Visual Studio 2022, incluido en `windows-latest`):
 
 ```powershell
 git clone --depth 1 --branch release-2.30.9 https://github.com/libsdl-org/SDL.git SDL2-2.30.9
@@ -312,73 +307,74 @@ cmake --build build --config Release
 ctest --test-dir build -C Release
 ```
 
-`libs/net` uses **Winsock2** on Windows (`#ifdef _WIN32` in
-`libs/net/src/lan.cpp`) and the two-process netplay test (`fork`) is replaced by
-the deterministic single-process scenario.
+`libs/net` usa **Winsock2** en Windows (`#ifdef _WIN32` en `libs/net/src/lan.cpp`)
+y la prueba de netplay con dos procesos (`fork`) se sustituye por el escenario
+determinista del mismo proceso.
 
-## Reproducibility
+## Reproducibilidad
 
-The same seed produces the same game **byte for byte** on any machine. See
-[`docs/REPRODUCIBILIDAD.md`](docs/REPRODUCIBILIDAD.md).
+La misma semilla produce la misma partida **byte a byte** en cualquier máquina.
+Ver [`docs/REPRODUCIBILIDAD.md`](docs/REPRODUCIBILIDAD.md).
 
-## Roadmap
+## Hoja de ruta
 
-See [`PLAN.md`](PLAN.md): milestones, issue backlog, workflow and what is
-deliberately out of scope (in Spanish).
+Ver [`PLAN.md`](PLAN.md): hitos, backlog de issues, flujo de trabajo y lo que
+queda descartado a propósito.
 
-## Demo
+## Demostración
 
 <p align="center">
-  <img src="assets/juego.gif" alt="Demo: animated game with piece reveal" width="360">
+  <img src="assets/juego.gif" alt="Demostración: partida animada con aparición de fichas" width="360">
 </p>
 
-## Play in the browser
+## Jugar en el navegador
 
-The **WebAssembly** build is compiled with Emscripten and published on
-**GitHub Pages**:
+La versión **WebAssembly** se compila con Emscripten y se publica en **GitHub Pages**:
 
-**▶ [Play now](https://omarPVP123131.github.io/TicTacToe/)**
+**▶ [Jugar ahora](https://omarPVP123131.github.io/TicTacToe/)**
 
-> It is generated automatically in CI (`.github/workflows/web.yml`): nothing to
-> install. The web build uses the same drawing code as the SDL version.
+> Se genera automáticamente en CI (`.github/workflows/web.yml`): no necesitas
+> instalar nada. El build web usa el mismo código de dibujo que la versión SDL.
 
-### Building the web version locally
+### Compilar la versión web en local
 
-All you need is Emscripten (emsdk): SDL2 is emsdk's official port
-(`-sUSE_SDL=2`), so SDL2 is not built by hand.
+Solo hace falta Emscripten (emsdk): SDL2 es el puerto oficial de emsdk
+(`-sUSE_SDL=2`), así que no hay que compilar SDL2 a mano.
 
 ```bash
-source ~/emsdk/emsdk_env.sh                      # emcc, emcmake and emmake on PATH
+source ~/emsdk/emsdk_env.sh                      # emcc, emcmake y emmake en el PATH
 emcmake cmake -S apps/web -B build/web -DCMAKE_BUILD_TYPE=Release
 emmake cmake --build build/web -j4
-# → build/web/index.html + index.js + index.wasm (open index.html and play)
+# → build/web/index.html + index.js + index.wasm (se abre index.html y se juega)
 
-# Automatic check in headless Chromium (optional):
+# Comprobación automática en Chromium headless (opcional):
 #   pip install playwright && python3 -m playwright install chromium
 python3 tools/web_smoke.py --web-dir build/web
 ```
 
-The smoke test plays a full game with the keyboard, checks that the history
-reaches `localStorage` and that the `L` key switches the language on both the
-canvas and the HTML. It is the same step `.github/workflows/web.yml` runs before
-publishing to Pages.
+La prueba de humo juega una partida entera con el teclado, comprueba que el
+historial llega a `localStorage` y que la tecla `L` cambia el idioma del canvas y
+el del HTML. Es el mismo paso que corre `.github/workflows/web.yml` antes de
+publicar en Pages.
 
 ## Changelog
 
-See [`CHANGELOG.md`](CHANGELOG.md): everything that changed up to v2.3.0
-(9 libraries, 3 frontends, reliable netplay, resizable window, language switch,
-verified web build and full CI).
+Ver [`CHANGELOG.md`](CHANGELOG.md): todo lo que cambió hasta la v2.3.0 (9
+librerías, 3 frontends, netplay fiable, ventana redimensionable, selector de
+idioma, web verificada y CI completo).
 
-## Inspiration
+## Inspiración
 
-Tic-tac-toe as an idea belongs to everyone; the idea for this project came from
-a small console version by **Leonardo**
+La idea del tres en raya es de todos; la idea de este proyecto salió de una
+versión de consola de **Leonardo**
 ([Leonardo-dev02/Tic-tac-toe-cpp](https://github.com/Leonardo-dev02/Tic-tac-toe-cpp)).
-Everything in this repository — libraries, frontends, renderer, tests, CI and
-documentation — was written from scratch by **Omar Palomares Velasco**
+Todo lo que hay en este repositorio —librerías, frontends, renderer, pruebas,
+CI y documentación— está escrito desde cero por **Omar Palomares Velasco**
 ([github.com/omarPVP123131](https://github.com/omarPVP123131)).
 
-## License
+## Licencia
 
 [MIT](LICENSE). Copyright © 2026 **Omar Palomares Velasco**
 ([github.com/omarPVP123131](https://github.com/omarPVP123131)).
+
+> ¿Prefieres inglés? → [`README.en.md`](README.en.md)

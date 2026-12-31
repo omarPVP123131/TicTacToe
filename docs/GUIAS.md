@@ -30,7 +30,7 @@ cmake -S SDL2 -B SDL2/build -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST_LIBRARY=
 cmake --build SDL2/build --config Release
 cmake --install SDL2/build --config Release --prefix "$env:TEMP/sdl2"
 
-cmake -S . -B build -DSDL2_DIR="$env:TEMP/sdl2/cmake"
+cmake -S . -B build -DSDL2_DIR="$env:TEMP/sdl2/lib/cmake/SDL2"
 cmake --build build --config Release
 ctest --test-dir build -C Release
 ```
@@ -53,8 +53,10 @@ cmake --build build -j4
 
 ### Binarios ya compilados (CI)
 
-`.github/workflows/binarios.yml` deja paquetes listos para jugar en cada
-ejecución:
+`binarios.yml` deja paquetes listos para jugar **al etiquetar una versión**
+(`git tag v2.3.0 && git push origin v2.3.0`) o lanzándolo a mano desde la
+pestaña Actions (*Run workflow*). No corre en cada push: el binario ya se
+compila y se prueba en `ci.yml`, y repetirlo era el mismo trabajo dos veces.
 
 | Plataforma | Archivo | Uso |
 |---|---|---|

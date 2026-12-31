@@ -10,7 +10,7 @@ HTML de la página están vivos:
   · la tecla «L» cambia el idioma del canvas y el texto de la página.
 
 Uso:
-    python3 tools/web_smoke.py [--web-dir build/web] [--capturas DIR]
+    python3 tools/web_smoke.py [--web-dir build/web] [--screenshots DIR]
 
 Requiere: pip install playwright && python3 -m playwright install chromium
 (Si no está instalado, el script lo explica y termina con código 2.)
@@ -117,12 +117,12 @@ async def run(url: str, captures: str | None) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Prueba de humo del build web (WebAssembly)")
     parser.add_argument("--web-dir", default="build/web", help="carpeta con index.html + index.js + index.wasm")
-    parser.add_argument("--capturas", default=None, help="carpeta donde guardar capturas (opcional)")
+    parser.add_argument("--screenshots", default=None, help="carpeta donde guardar capturas (opcional)")
     args = parser.parse_args()
 
     url, httpd = serve(args.web_dir)
     try:
-        return asyncio.run(run(url, args.capturas))
+        return asyncio.run(run(url, args.screenshots))
     finally:
         httpd.shutdown()
 
