@@ -214,7 +214,11 @@ jobs:
           cmake --build build --config Release -j 4 2>&1 | Tee-Object -FilePath sdl2-build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --install build --config Release --prefix "$env:RUNNER_TEMP\sdl2"
-          "SDL2_DIR=$env:RUNNER_TEMP\sdl2\lib\cmake\SDL2" | Out-File -FilePath $env:GITHUB_ENV -Append
+          # En Windows SDL2 instala su config en <prefijo>\cmake; en Linux/macOS
+          # en <prefijo>/lib/cmake/SDL2. Se busca el fichero y no se asume ruta.
+          $cfg = Get-ChildItem -Path "$env:RUNNER_TEMP\sdl2" -Recurse -Filter "SDL2Config.cmake" | Select-Object -First 1
+          if (-not $cfg) { Write-Error "SDL2 no instalo SDL2Config.cmake"; exit 1 }
+          "SDL2_DIR=$($cfg.DirectoryName)" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Configurar
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release "-DSDL2_DIR=$env:SDL2_DIR"
@@ -223,6 +227,14 @@ jobs:
         run: |
           cmake --build build --config Release -j 4 2>&1 | Tee-Object -FilePath build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Comprobar que existe el frontend grafico
+        run: |
+          # Sin SDL2 el frontend no se compila y ctest se queda en 10 pruebas
+          # (en Linux son 11) sin que el job se ponga rojo. Aqui se exige.
+          $exe = ".\build\apps\sdl\Release\tresenraya_sdl.exe"
+          if (-not (Test-Path $exe)) { Write-Error "no existe $exe : SDL2 no se encontro"; exit 1 }
+          Write-Output "::notice::$((Get-Item $exe).Length) bytes"
 
       - name: Subir el registro de compilación (solo si falla)
         if: failure()

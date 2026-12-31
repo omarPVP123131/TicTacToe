@@ -30,7 +30,7 @@ cmake -S SDL2 -B SDL2/build -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST_LIBRARY=
 cmake --build SDL2/build --config Release
 cmake --install SDL2/build --config Release --prefix "$env:TEMP/sdl2"
 
-cmake -S . -B build -DSDL2_DIR="$env:TEMP/sdl2/lib/cmake/SDL2"
+cmake -S . -B build -DSDL2_DIR="$env:TEMP/sdl2/cmake"   # en Windows SDL2 instala aquí su SDL2Config.cmake
 cmake --build build --config Release
 ctest --test-dir build -C Release
 ```
