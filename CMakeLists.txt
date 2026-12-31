@@ -60,7 +60,9 @@ install(FILES README.md PLAN.md CHANGELOG.md CONTRIBUTING.md LICENSE
         DESTINATION ${CMAKE_INSTALL_DATADIR}/tresenraya)
 
 # Paquete fuente (zip) con `cpack`: `cpack --config build/CPackConfig.cmake`.
-include(CPack)
+# OJO: las variables CPACK_* tienen que fijarse ANTES de incluir CPack, porque
+# el módulo escribe CPackConfig.cmake en ese momento (si se incluyen después, se
+# queda con los valores por defecto: 0.1.1 y STGZ;TGZ;TZ).
 set(CPACK_PACKAGE_NAME "tresenraya")
 set(CPACK_PACKAGE_VENDOR "Tres en Raya")
 set(CPACK_PACKAGE_VERSION_MAJOR 2)
@@ -69,3 +71,4 @@ set(CPACK_PACKAGE_VERSION_PATCH 0)
 set(CPACK_PACKAGE_FILE_NAME "tresenraya-${CPACK_PACKAGE_VERSION_MAJOR}.${CPACK_PACKAGE_VERSION_MINOR}.${CPACK_PACKAGE_VERSION_PATCH}")
 set(CPACK_SOURCE_IGNORE_FILES "/build/;/build-web/;/\\.git/;/capturas/;/assets/;\\.o$;\\.a$;\\.bmp$;\\.ttt$;\\.txt$")
 set(CPACK_GENERATOR "ZIP;TGZ")
+include(CPack)
