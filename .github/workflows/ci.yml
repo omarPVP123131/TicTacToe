@@ -249,7 +249,29 @@ jobs:
           }
 
       - name: Pruebas
-        run: ctest --test-dir build -C Release --output-on-failure
+        run: |
+          ctest --test-dir build -C Release --output-on-failure 2>&1 | Tee-Object -FilePath ctest.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # Si una prueba falla en Windows, su salida se publica como anotación del
+      # run (los logs de Actions piden iniciar sesión; las anotaciones no).
+      - name: Anotar los fallos de las pruebas
+        if: failure()
+        shell: pwsh
+        run: |
+          if (Test-Path ctest.log) {
+            $hits = @(Select-String -Path ctest.log -Pattern "FAIL|Fall|fall|Expected|expected|Error|error" | Select-Object -First 10)
+            if ($hits.Count -eq 0) { $hits = @(Get-Content ctest.log | Select-Object -Last 10) }
+            foreach ($h in $hits) { Write-Output ("::error::" + (($h.ToString() -replace "\r?\n", " ").Trim())) }
+          }
+
+      - name: Subir la salida de las pruebas (solo si falla)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: registro-pruebas-windows
+          path: ctest.log
+          if-no-files-found: ignore
 
       - name: Prueba de humo (captura headless)
         run: |
