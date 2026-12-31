@@ -151,7 +151,7 @@ int main() {
         bool got_ack = false;
         for (int i = 0; i < 50 && !got_ack; ++i) {
             if (a.receive(m, host, port) && m.type == net::MessageType::Ack) got_ack = true;
-            else ::usleep(20000);
+            else sleep_ms(20);  // (antes: ::usleep, que no existe en Windows)
         }
         CHECK(got_ack);
         CHECK(m.type == net::MessageType::Ack);

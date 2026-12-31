@@ -6,13 +6,12 @@ name: Web (WebAssembly)
 
 on:
   # Sin filtro de rutas a propósito: con `paths` la primera subida a un repo
-  # vacío no dispara nada (el diff contra la rama por defecto es vacío) y las
-  # etiquetas v* sobre commits que no tocan la web tampoco publicaban. El job
+  # vacío no dispara nada (el diff contra la rama por defecto es vacío). El job
   # web tarda ~5 min y los pushes a main son pocos: mejor que la demo publicada
-  # coincida siempre con main y con cada Release.
+  # coincida siempre con main. No se dispara en etiquetas: la etiqueta va sobre
+  # un commit que ya está en main, así que sería la misma web dos veces.
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -114,6 +113,8 @@ jobs:
   deploy-web:
     name: Publicar en GitHub Pages
     needs: build-web
+    # Un PR construye y prueba la web, pero no toca la demo publicada.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

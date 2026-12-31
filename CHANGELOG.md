@@ -33,7 +33,7 @@ Versión publicada como proyecto propio (antes era «Sin publicar»).
   hover, **aparición escalonada** de las celdas al entrar en la partida, estrellas
   que titilan, órbitas punteadas, viñeta en las esquinas, destello que recorre la
   línea ganadora y barra de acento que crece al abrir el resultado.
-- **Capturas nuevas**: `capturas/menu_en.png` y `capturas/settings_en.png`
+- **Capturas nuevas**: `screenshots/menu_en.png` y `screenshots/settings_en.png`
   (las 10 anteriores se regeneran con la interfaz nueva).
 - **Pruebas**: `test_i18n` (idioma por defecto, cambio en caliente, códigos y
   claves completas en los dos idiomas) y 19 comprobaciones nuevas en
@@ -46,6 +46,11 @@ Versión publicada como proyecto propio (antes era «Sin publicar»).
 
 ### Cambiado
 
+- **El README principal está en español** (`README.md`) y la versión en inglés
+  es `README.en.md` (antes era al revés: `README.md` en inglés y
+  `README.es.md` en español).
+- La carpeta de capturas se llama **`screenshots/`** (antes `capturas/`) y
+  `tools/web_smoke.py` usa `--screenshots`.
 - Todos los textos de la interfaz salen de `i18n` (menú, partida, resultado,
   estadísticas, configuración, netplay, consola y la página web): `view.cpp`,
   `app.cpp`, `netplay.cpp` y la consola ya no tienen cadenas literales.
@@ -70,6 +75,24 @@ Versión publicada como proyecto propio (antes era «Sin publicar»).
 
 ### Corregido
 
+- **El configure fallaba sin SDL2** (`install(TARGETS … tresenraya_sdl …)` con
+  el target inexistente): en el job de consola de CI, g++ y clang++ morían al
+  configurar. Ahora el ejecutable SDL se instala solo si el target existe.
+- **Windows no encontraba SDL2**: `SDL2_DIR` apuntaba a `<prefijo>\cmake` y la
+  config de CMake queda en `<prefijo>\lib\cmake\SDL2` (`ci.yml` y
+  `binarios.yml`).
+- **El build web solo pasaba con la caché de Emscripten caliente**:
+  `find_package(SDL2 REQUIRED)` necesita el `sdl2-config.cmake` que el port
+  genera dentro del sysroot la primera vez que se compila con él; en un runner
+  recién instalado (caché vacía) no existe y el configure abortaba. Ahora
+  `apps/web/CMakeLists.txt` declara él mismo `SDL2::SDL2` y `SDL2::SDL2main`
+  (interface con `-sUSE_SDL=2`) y Emscripten queda **fijado en 7.0.5**.
+- **MSVC**: `tests/test_net.cpp` llamaba a `::usleep` sin guardar (no existe en
+  Windows) y `libs/net` no enlazaba `ws2_32`
+  (`LNK2019: __imp_bind / __imp_htons / __imp_closesocket…`).
+- `binarios.yml`: la prueba del binario empaquetado buscaba `"Saliendo"`, texto
+  que la consola no imprime al salir (la opción 4 termina con código 0); ahora
+  comprueba que arranca y pinta `"TRES EN RAYA"`.
 - **El build web no compilaba** (nunca se había ejecutado con Emscripten de
   verdad): `apps/web/CMakeLists.txt` apuntaba a `../libs/…` (rutas de
   `apps/libs`), pedía una librería CMake `emscripten` que no existe y no
@@ -102,6 +125,12 @@ Versión publicada como proyecto propio (antes era «Sin publicar»).
   configuración.
 - `web.yml`: añade `tools/web_smoke.py` (Chromium headless) como paso obligatorio
   antes de publicar en Pages y vuelve a dispararse si cambia `apps/sdl/src`.
+- **Sin ejecuciones duplicadas**: `ci.yml` corre en push a `main` y en PR;
+  `binarios.yml` solo en etiquetas `v*` y a mano (el binario ya se compila y se
+  prueba en `ci.yml`: repetirlo en cada push era el mismo trabajo dos veces);
+  `web.yml` en push a `main`, PR y a mano (ya no en etiquetas, que además
+  coincidían con el push a `main`). Los tres llevan `concurrency`, así que un
+  push nuevo cancela el run anterior de la misma rama en vez de encolarlo.
 
 ---
 
@@ -244,7 +273,7 @@ Rama `rewrite/modular-v2` · **8 commits** · 85 archivos tocados: 83 añadidos,
 - `docs/ARQUITECTURA.md`, `docs/DECISIONES.md` (**12 ADR** + diagramas
   mermaid), `docs/REPRODUCIBILIDAD.md`, `docs/GUIAS.md`.
 - `CONTRIBUTING.md`, `LICENSE` (**MIT**) y este `CHANGELOG.md`.
-- **10 capturas** en `capturas/` (menú, partida, resultado, estadísticas,
+- **10 capturas** en `screenshots/` (menú, partida, resultado, estadísticas,
   configuración, online, 5×5, tema claro, tema retro, ventana 16:9).
 
 #### Empaquetado y utilidades
@@ -261,7 +290,7 @@ Rama `rewrite/modular-v2` · **8 commits** · 85 archivos tocados: 83 añadidos,
 - `LICENSE`: **MIT** de **Omar Palomares Velasco** (`github.com/omarPVP123131`)
   con una línea de inspiración: la idea salió de una versión de consola de
   Leonardo (`github.com/Leonardo-dev02`). Todo el código es nuevo y propio.
-- `README.md` (en inglés) y `README.es.md` (en español): el proyecto se publica
+- `README.md` (en español) y `README.en.md` (en inglés): el proyecto se publica
   con la presentación en inglés y la documentación técnica en español.
 
 ### Cambiado

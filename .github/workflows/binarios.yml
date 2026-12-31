@@ -11,11 +11,17 @@
 name: Binarios listos para jugar
 
 on:
-  workflow_dispatch:
-  pull_request:
+  # Solo etiquetas v* y a mano. El binario ya se compila y se prueba en cada
+  # push en ci.yml (mismos jobs de Linux y Windows), así que dispararlo
+  # también en main era el mismo trabajo dos veces. La Release se publica al
+  # etiquetar; para un ensayo sin etiqueta, Actions → *Run workflow*.
   push:
-    branches: [main]
     tags: ['v*']
+  workflow_dispatch:
+
+concurrency:
+  group: binarios-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

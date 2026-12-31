@@ -12,7 +12,15 @@ name: Compilar y probar
 
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
+
+# Un solo run por rama o por PR: si se suben varios commits seguidos, el run
+# anterior se cancela en vez de quedarse en cola gastando minutos.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   motor-y-consola:

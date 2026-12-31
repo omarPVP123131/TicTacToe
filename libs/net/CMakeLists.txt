@@ -13,3 +13,10 @@ target_include_directories(net PUBLIC
 )
 
 target_compile_features(net PUBLIC cxx_std_17)
+
+# Winsock2 en Windows: sin enlazar ws2_32 el linker falla con
+# "unresolved external symbol __imp_socket / __imp_bind / __imp_htons…".
+# PUBLIC para que los tests y los frontends que enlazan `net` la reciban.
+if(WIN32)
+    target_link_libraries(net PUBLIC ws2_32)
+endif()
