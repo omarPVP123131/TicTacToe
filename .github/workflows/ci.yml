@@ -1,0 +1,239 @@
+# Compila y prueba TODO en la nube en cada push.
+# Si algo se rompe, te enteras sin abrir el proyecto: pestana "Actions".
+#
+#   motor-y-consola  librerías + consola con g++ y clang++ (sin SDL2)
+#   grafico          Linux + SDL2: capturas de las 6 pantallas (español e inglés),
+#                    pruebas, netplay de extremo a extremo y reproducibilidad
+#   windows          MSVC + SDL2 estático (libs/net con Winsock2, captura headless)
+#   sanitizadores    AddressSanitizer + UndefinedBehaviorSanitizer
+#   cobertura        medición de cobertura con gcov (tools/cobertura.py)
+#   determinismo     objetos idénticos entre dos compilaciones
+name: Compilar y probar
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  motor-y-consola:
+    name: Librerías + consola (${{ matrix.compilador }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        compilador: [g++, clang++]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar
+        run: >
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_CXX_COMPILER=${{ matrix.compilador }}
+          -DCMAKE_CXX_FLAGS="-Werror"
+
+      - name: Compilar
+        run: cmake --build build -j 4
+
+      - name: Ejecutar las pruebas
+        run: ctest --test-dir build --output-on-failure
+
+      - name: "Consola: el idioma cambia en caliente (opción 5)"
+        run: |
+          # 5 = cambiar idioma -> la consola pasa a inglés; 4 = salir.
+          printf '5\n4\n' | ./build/apps/console/tresenraya_console > /tmp/consola.txt
+          grep -q "Play against the AI" /tmp/consola.txt
+          grep -q "Language: ENGLISH" /tmp/consola.txt
+          printf '5\n5\n4\n' | ./build/apps/console/tresenraya_console | grep -q "Jugar contra la IA"
+
+  grafico:
+    name: Version SDL2
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar SDL2
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
+
+      - name: Configurar y compilar
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j 4
+
+      - name: Prueba de humo sin pantalla (captura las 6 pantallas)
+        run: |
+          export SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software SDL_AUDIODRIVER=dummy
+          for state in menu playing result stats settings online; do
+            ./build/apps/sdl/tresenraya_sdl --captura "captura_${state}.bmp" "$state"
+            test -s "captura_${state}.bmp"
+          done
+          # Un tablero grande y otro tema para cubrir el modo NxN-K.
+          ./build/apps/sdl/tresenraya_sdl --captura captura_5x5.bmp playing 0 --tablero 5 4
+          test -s captura_5x5.bmp
+          # Ventana 16:9 (letterbox) y calidad ALTA (supersampling 2x).
+          ./build/apps/sdl/tresenraya_sdl --captura captura_16x9.bmp menu 0 --ventana 1280 720
+          test -s captura_16x9.bmp
+          ./build/apps/sdl/tresenraya_sdl --captura captura_alta.bmp playing 0 --calidad 1
+          test -s captura_alta.bmp
+          # Selector de idioma: la misma escena en inglés (--idioma en).
+          ./build/apps/sdl/tresenraya_sdl --captura captura_menu_en.bmp menu 0 --idioma en
+          test -s captura_menu_en.bmp
+          ./build/apps/sdl/tresenraya_sdl --captura captura_settings_en.bmp settings 0 --idioma en
+          test -s captura_settings_en.bmp
+
+      - name: Pruebas con SDL2 (incluye el controlador de la interfaz)
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Netplay de extremo a extremo (dos instancias reales)
+        run: |
+          export SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software SDL_AUDIODRIVER=dummy
+          BIN=./build/apps/sdl/tresenraya_sdl
+          # A escucha en 37777; B se une a 127.0.0.1:37777 con otro puerto.
+          # Las dos juegan 3 rondas solas (--autopiloto) y salen con código 0.
+          ($BIN --autopiloto --rondas 3 --puerto 37777 --sin-config > /tmp/a.log 2>&1; echo "A=$?" > /tmp/a.exit) &
+          ($BIN --autopiloto --rondas 3 --puerto 37778 --unir 127.0.0.1:37777 --sin-config > /tmp/b.log 2>&1; echo "B=$?" > /tmp/b.exit) &
+          wait
+          cat /tmp/a.log /tmp/b.log
+          test "$(cat /tmp/a.exit)" = "A=0"
+          test "$(cat /tmp/b.exit)" = "B=0"
+          grep -q "rondas jugadas" /tmp/a.log
+          grep -q "rondas jugadas" /tmp/b.log
+          # Las dos instancias deben coincidir en el resultado de cada ronda.
+          diff <(grep "ronda" /tmp/a.log | sed 's/\[autopiloto\] ronda [0-9]*: //') \
+               <(grep "ronda" /tmp/b.log | sed 's/\[autopiloto\] ronda [0-9]*: //')
+
+      - name: Validar reproducibilidad byte a byte
+        run: |
+          # El mismo seed debe producir la misma huella en dos ejecuciones.
+          cat > /tmp/repro.cpp <<'EOF'
+          #include "domain/board.hpp"
+          #include "game/session.hpp"
+          #include "ai/engine.hpp"
+          #include <cstdio>
+          using namespace domain;
+          int main(){
+              game::Session a; ai::Engine ia(ai::Level::Easy, 42);
+              while(!a.is_over()) a.play_machine(ia);
+              std::printf("%llu\n", (unsigned long long)a.fingerprint());
+              return 0;
+          }
+          EOF
+          g++ -std=c++17 -O2 -Ilibs/domain/include -Ilibs/rng/include \
+              -Ilibs/ai/include -Ilibs/game/include -Ilibs/record/include \
+              /tmp/repro.cpp libs/domain/src/board.cpp libs/rng/src/random.cpp \
+              libs/ai/src/engine.cpp libs/game/src/session.cpp libs/record/src/serializer.cpp \
+              -o /tmp/repro
+          A=$(/tmp/repro)
+          B=$(/tmp/repro)
+          test "$A" = "$B"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: capturas-del-juego
+          path: captura_*.bmp
+
+  sanitizadores:
+    name: AddressSanitizer + UBSan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar SDL2
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
+
+      - name: Compilar con sanitizadores
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -g" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+          cmake --build build -j 4
+
+      - name: Ejecutar las pruebas con sanitizadores
+        env:
+          ASAN_OPTIONS: detect_leaks=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+          SDL_VIDEODRIVER: dummy
+          SDL_RENDER_DRIVER: software
+          SDL_AUDIODRIVER: dummy
+        run: ctest --test-dir build --output-on-failure
+
+  cobertura:
+    name: Cobertura de pruebas (gcov)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar SDL2
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
+
+      - name: Compilar con cobertura
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_FLAGS="--coverage -O0" \
+            -DCMAKE_EXE_LINKER_FLAGS="--coverage"
+          cmake --build build -j 4
+
+      - name: Ejecutar las pruebas
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_RENDER_DRIVER: software
+          SDL_AUDIODRIVER: dummy
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Medir cobertura
+        run: python3 tools/cobertura.py build | tee cobertura.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cobertura
+          path: cobertura.txt
+
+  windows:
+    name: Windows (MSVC + SDL2 estatico)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      # SDL2 no viene instalado en el runner: se compila estático desde fuente
+      # (igual que en el job web). La config de CMake queda en <prefijo>/cmake.
+      - name: Compilar SDL2 (estático) desde fuente
+        run: |
+          git clone --depth 1 --branch release-2.30.9 https://github.com/libsdl-org/SDL.git "$env:RUNNER_TEMP\SDL2-2.30.9"
+          cd "$env:RUNNER_TEMP\SDL2-2.30.9"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST_LIBRARY=OFF
+          cmake --build build --config Release -j 4
+          cmake --install build --config Release --prefix "$env:RUNNER_TEMP\sdl2"
+          "SDL2_DIR=$env:RUNNER_TEMP\sdl2\cmake" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Configurar
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release "-DSDL2_DIR=$env:SDL2_DIR"
+
+      - name: Compilar
+        run: cmake --build build --config Release -j 4
+
+      - name: Pruebas
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Prueba de humo (captura headless)
+        run: |
+          $env:SDL_VIDEODRIVER="dummy"; $env:SDL_RENDER_DRIVER="software"; $env:SDL_AUDIODRIVER="dummy"
+          & ".\build\apps\sdl\Release\tresenraya_sdl.exe" --captura captura_menu.bmp menu
+          if (-not (Test-Path captura_menu.bmp)) { Write-Error "no se genero la captura"; exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: captura-windows
+          path: captura_menu.bmp
+
+  determinismo:
+    name: Compilacion determinista
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Comparar objetos de dos compilaciones
+        run: |
+          g++ -std=c++17 -O2 -Ilibs/domain/include -c libs/domain/src/board.cpp -o t1.o
+          g++ -std=c++17 -O2 -Ilibs/domain/include -c libs/domain/src/board.cpp -o t2.o
+          cmp t1.o t2.o

@@ -1,0 +1,107 @@
+# Compila la versión WEB a WebAssembly con Emscripten y publica en GitHub Pages.
+# El autor no tiene PC: esta workflow hace el build de web en la nube, sin
+# que él tenga que instalar Emscripten ni SDL2 localmente (SDL2 es el puerto
+# oficial de emsdk, -sUSE_SDL=2; ya no hace falta compilar SDL2 a mano).
+name: Web (WebAssembly)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/**'
+      - 'apps/sdl/src/**'
+      - 'libs/**'
+      - 'tools/web_smoke.py'
+      - '.github/workflows/web.yml'
+  pull_request:
+    paths:
+      - 'apps/web/**'
+      - 'apps/sdl/src/**'
+      - 'libs/**'
+      - 'tools/web_smoke.py'
+      - '.github/workflows/web.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build-web:
+    name: Construir WebAssembly
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # 1. Emscripten (emsdk). `emsdk activate` deja un .emscripten con las
+      #    rutas absolutas de clang y node; a $GITHUB_PATH solo hay que sumarle
+      #    los directorios de emcc/emcmake/emmake.
+      - name: Instalar Emscripten (emsdk)
+        run: |
+          git clone https://github.com/emscripten-core/emsdk.git /tmp/emsdk
+          cd /tmp/emsdk
+          ./emsdk install latest
+          ./emsdk activate latest
+          echo "/tmp/emsdk" >> $GITHUB_PATH
+          echo "/tmp/emsdk/upstream/emscripten" >> $GITHUB_PATH
+
+      # 2. Construir el frontend web: emcmake configura con el toolchain de
+      #    Emscripten y emmake lanza el build. Salida: build/web/index.html,
+      #    index.js e index.wasm (el shell.html maqueta el canvas).
+      - name: Construir el juego web
+        run: |
+          emcmake cmake -S apps/web -B build/web -DCMAKE_BUILD_TYPE=Release
+          emmake cmake --build build/web -j4
+          ls -la build/web
+
+      # 3. Comprobar que el paquete es jugable: tres ficheros, el canvas del
+      #    shell y el módulo .js enlazados.
+      - name: Comprobar el paquete web
+        run: |
+          test -s build/web/index.html
+          test -s build/web/index.js
+          test -s build/web/index.wasm
+          grep -q "canvas" build/web/index.html
+          grep -q "index.js" build/web/index.html
+          echo "Paquete web OK: $(du -sh build/web | cut -f1)"
+
+      # 4. Prueba de humo real: Chromium headless carga la página, juega una
+      #    partida, comprueba el historial en localStorage y el cambio de idioma.
+      - name: Prueba de humo en Chromium
+        run: |
+          pip install playwright
+          python3 -m playwright install --with-deps chromium
+          python3 tools/web_smoke.py --web-dir build/web
+
+      # 5. Publicar en Pages.
+      - name: Cargar páginas en Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+      # 6. Dejar la versión web también como artefacto descargable (por si se
+      #    quiere jugar sin abrir Pages: basta descomprimir y abrir index.html).
+      - name: Empaquetar la versión web (artefacto)
+        run: tar czf web-jugable.tar.gz -C build/web .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-jugable
+          path: web-jugable.tar.gz
+
+  deploy-web:
+    name: Publicar en GitHub Pages
+    needs: build-web
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
