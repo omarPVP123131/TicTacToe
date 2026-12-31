@@ -99,13 +99,25 @@ jobs:
       #    para poder verlas si algo falla.
       - name: Prueba de humo y E2E visual en Chromium
         run: |
+          set -o pipefail
           # Versión fijada: la comparación visual depende del rasterizado de
           # Chromium (SwiftShader), así que las referencias de screenshots/web
           # se generaron con esta misma versión de Playwright.
-          pip install playwright==1.63.0 pillow
-          python3 -m playwright install --with-deps chromium
+          pip install playwright==1.63.0 pillow 2>&1 | tee smoke.log
+          python3 -m playwright install --with-deps chromium 2>&1 | tee -a smoke.log
           python3 tools/web_smoke.py --web-dir build/web --screenshots capturas-e2e \
-                  --compare screenshots/web
+                  --compare screenshots/web 2>&1 | tee -a smoke.log
+
+      # Los logs de Actions no son públicos: el error se copia a anotaciones
+      # (visibles en la página del run, sin iniciar sesión).
+      - name: Anotar el fallo de la prueba web
+        if: failure()
+        run: |
+          if [ -f smoke.log ]; then
+            tail -8 smoke.log | while IFS= read -r line; do
+              echo "::error::${line:0:400}"
+            done
+          fi
 
       - name: Subir las capturas E2E (solo si algo falla)
         if: failure()
