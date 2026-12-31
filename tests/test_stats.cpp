@@ -63,7 +63,9 @@ int main() {
 
     {
         // Guardar y cargar en un archivo: round-trip con igual contenido.
-        const std::string path = "/tmp/historial_prueba.txt";
+        // Ruta relativa al directorio de trabajo (el build de ctest): en
+        // Windows "/tmp/..." no existe y el archivo no se podía ni crear.
+        const std::string path = "historial_prueba.txt";
         stats::History h;
         stats::GameResult win;
         win.date = "2026-12-30";
@@ -76,13 +78,17 @@ int main() {
         stats::History loaded;
         CHECK(loaded.load(path));
         CHECK(loaded.entries().size() == 1);
-        CHECK(loaded.entries()[0].date == win.date);
-        CHECK(loaded.entries()[0].result == win.result);
-        CHECK(loaded.entries()[0].level == win.level);
-        CHECK(loaded.entries()[0].winner == win.winner);
+        // Indexar un vector vacío es UB (y en MSVC Release acaba en SEGFAULT):
+        // solo se comprueba el contenido si la carga devolvió la entrada.
+        if (loaded.entries().size() == 1) {
+            CHECK(loaded.entries()[0].date == win.date);
+            CHECK(loaded.entries()[0].result == win.result);
+            CHECK(loaded.entries()[0].level == win.level);
+            CHECK(loaded.entries()[0].winner == win.winner);
 
-        const stats::LevelStats inv = loaded.stats_for(ai::Level::Invincible);
-        CHECK(inv.wins == 1);
+            const stats::LevelStats inv = loaded.stats_for(ai::Level::Invincible);
+            CHECK(inv.wins == 1);
+        }
 
         std::remove(path.c_str());
     }
@@ -99,7 +105,7 @@ int main() {
 
     {
         // Cargar un archivo inválido devuelve false.
-        const std::string bad = "/tmp/historial_malo.txt";
+        const std::string bad = "historial_malo.txt";
         {
             std::ofstream out(bad);
             out << "no-es-una-linea-valida\n";
