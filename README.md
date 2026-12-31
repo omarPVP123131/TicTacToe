@@ -262,6 +262,11 @@ Cada ejecución de CI deja dos paquetes listos para usar, con su SHA-256:
   `Get-FileHash … -Algorithm SHA256` (Windows).
 - Los ejecutables llevan SDL2 **estático** (y en Linux también `libstdc++` y
   `libgcc` estáticos): no hay que instalar SDL2 ni dependencias.
+- El binario de Linux se compila **dentro de Ubuntu 22.04** (glibc 2.35) con
+  `scripts/build-linux-portable.sh`, así que corre en Ubuntu 22.04+, Debian 12+,
+  Fedora 36+… sin instalar nada (solo las librerías X11/audio del escritorio).
+  Compilarlo en el runner de GitHub (Ubuntu 26.04, glibc 2.43) producía un
+  binario que no arrancaba en Ubuntu 22.04/24.04.
 
 ## Pruebas
 

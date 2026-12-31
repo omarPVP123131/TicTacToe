@@ -103,6 +103,13 @@ Versión publicada como proyecto propio (antes era «Sin publicar»).
   pero no había frontend gráfico y ctest pasaba con 10 de las 11 suites. Ahora
   `SDL2_DIR` se localiza buscando el fichero y un paso exige que exista
   `tresenraya_sdl.exe`.
+- **El binario de Linux no era portable**: se compilaba en el runner de
+  GitHub (Ubuntu 26.04, glibc 2.43) y no arrancaba en Ubuntu 22.04/24.04 ni
+  Debian 12 (`GLIBC_2.43 not found`). Ahora se compila dentro de un
+  contenedor `ubuntu:22.04` (glibc 2.35) con `scripts/build-linux-portable.sh`,
+  que instala las cabeceras de X11/audio, compila SDL2 estático, pasa las
+  pruebas, empaqueta, prueba el binario y enseña `ldd` para comprobar que solo
+  enlaza glibc y las X11/audio del sistema.
 - El zip de Windows salía **sin la carpeta `doc/`**: `Rename-Item` es relativo
   al padre del elemento, así que creaba `share\doc` y el `Remove-Item` de
   después se lo llevaba. Ahora se mueve con ruta y se comprueba que el paquete

@@ -1,7 +1,8 @@
 # Binarios listos para jugar: compila Linux y Windows, los empaqueta junto a su
 # documentación y los deja para descargar sin instalar nada.
 #
-#   linux    g++ + SDL2 estático → tresenraya-2.3.0-linux-x86_64.tar.gz (+ sha256)
+#   linux    g++ + SDL2 estático, dentro de Ubuntu 22.04 (glibc 2.35)
+#            → tresenraya-2.3.0-linux-x86_64.tar.gz (+ sha256)
 #   windows  MSVC + SDL2 estático → tresenraya-2.3.0-windows-x86_64.zip (+ sha256)
 #   publicar (solo etiquetas v*) → GitHub Release con los dos binarios
 #
@@ -31,69 +32,22 @@ env:
 
 jobs:
   linux:
-    name: Linux x86_64 (g++ + SDL2 estático)
+    name: Linux x86_64 (g++ + SDL2 estático, portable)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Dependencias (compilador + cabeceras X11/audio para SDL2)
+      # El runner de GitHub es Ubuntu 26.04 (glibc 2.43) y un binario compilado
+      # ahí no arranca en Ubuntu 22.04/24.04 ni en Debian 12. Se compila dentro
+      # de un Ubuntu 22.04 (glibc 2.35) con `scripts/build-linux-portable.sh`,
+      # que además instala las cabeceras de X11/audio, compila SDL2 estático,
+      # pasa las pruebas, empaqueta y prueba el binario empaquetado.
+      - name: Compilar y empaquetar dentro de Ubuntu 22.04 (glibc 2.35)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y g++ make cmake libsdl2-dev
-
-      # SDL2 estático desde fuente (misma versión que el job de Windows) para
-      # que el ejecutable no dependa de la SDL2 instalada en la máquina.
-      - name: Compilar SDL2 estático desde fuente
-        run: |
-          git clone --depth 1 --branch release-2.30.9 https://github.com/libsdl-org/SDL.git "$RUNNER_TEMP/SDL2-2.30.9"
-          cd "$RUNNER_TEMP/SDL2-2.30.9"
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST_LIBRARY=OFF
-          cmake --build build -j 4
-          cmake --install build --prefix "$RUNNER_TEMP/sdl2"
-          echo "SDL2_DIR=$RUNNER_TEMP/sdl2/lib/cmake/SDL2" >> "$GITHUB_ENV"
-
-      # -static-libgcc -static-libstdc++: el binario corre en distros viejas sin
-      # instalar nada (solo las librerías X11/audio del sistema).
-      - name: Configurar
-        run: >-
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-          -DSDL2_DIR="$SDL2_DIR"
-          -DCMAKE_EXE_LINKER_FLAGS="-static-libgcc -static-libstdc++"
-
-      - name: Compilar
-        run: cmake --build build -j 4
-
-      - name: Pruebas
-        run: ctest --test-dir build --output-on-failure
-
-      - name: Empaquetar (binarios + documentación)
-        run: |
-          DIR="tresenraya-${VERSION}-linux-x86_64"
-          rm -rf "paquete/$DIR"
-          cmake --install build --prefix "paquete/$DIR"
-          cd "paquete/$DIR"
-          mv bin/tresenraya_sdl bin/tresenraya_console .
-          rmdir bin
-          mv share/tresenraya doc
-          rmdir share
-          strip --strip-all tresenraya_sdl tresenraya_console
-          cd ../..
-          tar czf "${DIR}.tar.gz" -C paquete "$DIR"
-          sha256sum "${DIR}.tar.gz" > "${DIR}.tar.gz.sha256"
-          ls -la "${DIR}.tar.gz"*
-
-      - name: Probar el binario empaquetado (sin pantalla)
-        run: |
-          export SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software SDL_AUDIODRIVER=dummy
-          DIR="tresenraya-${VERSION}-linux-x86_64"
-          "paquete/$DIR/tresenraya_sdl" --captura /tmp/captura.bmp menu
-          test -s /tmp/captura.bmp
-          echo 4 | "paquete/$DIR/tresenraya_console" > /tmp/consola.log
-          # La opción 4 (Salir) termina con código 0; lo que se comprueba es que
-          # el binario arranca y pinta el menú (antes se buscaba "Saliendo",
-          # texto que la consola no imprime).
-          grep -q "TRES EN RAYA" /tmp/consola.log
-          file "paquete/$DIR/tresenraya_sdl"
+          docker run --rm \
+            -v "$PWD:/src" -w /src \
+            -e VERSION=${{ env.VERSION }} \
+            ubuntu:22.04 bash scripts/build-linux-portable.sh
 
       - uses: actions/upload-artifact@v4
         with:

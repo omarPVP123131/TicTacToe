@@ -266,6 +266,11 @@ Every CI run leaves two ready-to-use packages, each with its SHA-256:
   `Get-FileHash … -Algorithm SHA256` (Windows).
 - The binaries embed **static** SDL2 (and on Linux also static `libstdc++` and
   `libgcc`): no SDL2 install and no dependencies to fetch.
+- The Linux binary is built **inside Ubuntu 22.04** (glibc 2.35) by
+  `scripts/build-linux-portable.sh`, so it runs on Ubuntu 22.04+, Debian 12+,
+  Fedora 36+… with nothing to install (just the desktop's X11/audio libraries).
+  Building it on the GitHub runner (Ubuntu 26.04, glibc 2.43) produced a
+  binary that would not start on Ubuntu 22.04/24.04.
 
 ## Tests
 

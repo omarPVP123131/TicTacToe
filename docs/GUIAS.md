@@ -74,8 +74,13 @@ compila y se prueba en `ci.yml`, y repetirlo era el mismo trabajo dos veces.
   los cuatro documentos (`ARQUITECTURA`, `GUIAS`, `REPRODUCIBILIDAD`,
   `DECISIONES`).
 - SDL2 va **estático** (y en Linux `libstdc++`/`libgcc` también): no hace falta
-  instalar nada. El job de Linux compila SDL2 2.30.9 estático desde fuente con
-  `libsdl2-dev` para las cabeceras de X11/audio.
+  instalar nada.
+- **Portabilidad del binario Linux**: se compila dentro de un contenedor
+  `ubuntu:22.04` (glibc 2.35) con `scripts/build-linux-portable.sh`, que instala
+  las cabeceras de X11/audio, compila SDL2 2.30.9 estático desde fuente, pasa
+  las pruebas, empaqueta y prueba el binario empaquetado. El runner de GitHub
+  es Ubuntu 26.04 (glibc 2.43): compilar ahí da un binario que no arranca en
+  Ubuntu 22.04/24.04 ni Debian 12 (`GLIBC_2.43 not found`).
 
 ### Captura headless (para CI y pruebas visuales)
 
