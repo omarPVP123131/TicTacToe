@@ -11,6 +11,22 @@ y documentación.
 
 ---
 
+## [2.4.0] — 2026-12-31 — PWA, repetición de partidas, reto diario y más
+
+### Añadido
+
+- **La web es una PWA instalable y se juega sin conexión**: `manifest.webmanifest`
+  (nombre, `standalone`, iconos 192/512 + maskable), `sw.js` (service worker:
+  red primero para `index.html`/`index.js`/`index.wasm` y caché para el
+  manifiesto y los iconos) e iconos generados desde el logotipo del juego con
+  `tools/make_icons.py` (Pillow, determinista). El registro del service worker
+  vive en `shell.html` y solo se hace en https/localhost. En el móvil aparece
+  «Añadir a pantalla de inicio» y la demo arranca sin red.
+- `tools/web_smoke.py` comprueba también la PWA: manifest enlazado con
+  `standalone` y ≥2 iconos, y service worker registrado y activo.
+
+---
+
 ## [2.3.0] — 2026-12-31 — selector de idioma, auditoría de nombres, más efectos vectoriales y web verificada
 
 Versión publicada como proyecto propio (antes era «Sin publicar»).

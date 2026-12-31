@@ -351,6 +351,9 @@ The **WebAssembly** build is compiled with Emscripten and published on
 > drops the quality to normal (no supersampling) on its own so it stays
 > playable. The browser console shows which renderer is in use
 > (`Renderer: opengles2` or `Renderer: software`).
+>
+> It is a **PWA**: it installs as an app (address-bar icon or "Add to Home
+> Screen" on mobile) and **works offline** (service worker).
 
 ### Building the web version locally
 

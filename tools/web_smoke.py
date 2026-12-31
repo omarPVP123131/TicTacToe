@@ -74,6 +74,37 @@ async def run(url: str, captures: str | None) -> int:
         if captures:
             await page.screenshot(path=f"{captures}/web-menu-es.png")
 
+        # PWA: el manifest está enlazado, se sirve y declara iconos y modo
+        # standalone (sin eso el navegador no ofrece «instalar»).
+        manifest = await page.evaluate(
+            """async () => {
+                const link = document.querySelector('link[rel=manifest]');
+                if (!link) return null;
+                const res = await fetch(link.href);
+                if (!res.ok) return null;
+                const j = await res.json();
+                return { name: j.name, display: j.display, icons: (j.icons || []).length };
+            }"""
+        )
+        assert manifest, "falta el <link rel=manifest> o no se sirve"
+        assert manifest["icons"] >= 2, f"el manifest declara {manifest['icons']} iconos (mínimo 2)"
+        assert manifest["display"] == "standalone", f"display del manifest: {manifest['display']!r}"
+        checks += 1
+
+        # PWA: service worker registrado y activo (es lo que da el modo sin
+        # conexión y la instalación en el móvil).
+        sw = await page.evaluate(
+            """async () => {
+                if (!('serviceWorker' in navigator)) return null;
+                return await Promise.race([
+                    navigator.serviceWorker.ready.then((r) => ({ active: !!r.active })),
+                    new Promise((res) => setTimeout(() => res(null), 5000)),
+                ]);
+            }"""
+        )
+        assert sw and sw["active"], f"service worker no registrado: {sw!r}"
+        checks += 1
+
         # Flecha abajo (foco en «1 jugador») + Enter: empieza la partida.
         await page.keyboard.press("ArrowDown")
         await page.wait_for_timeout(250)
@@ -110,7 +141,7 @@ async def run(url: str, captures: str | None) -> int:
         print("Errores de consola:", *errors[:10], sep="\n  ")
     assert not errors, "la consola del navegador reportó errores"
     checks += 1
-    print(f"WEB OK: {checks} comprobaciones (canvas, partida, historial, idioma, consola)")
+    print(f"WEB OK: {checks} comprobaciones (canvas, PWA, partida, historial, idioma, consola)")
     return 0
 
 

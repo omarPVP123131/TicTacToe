@@ -118,4 +118,20 @@ if(EMSCRIPTEN)
         # exportarlo, Module.FS es undefined y el guardado se pierde en silencio.
         -sEXPORTED_RUNTIME_METHODS=FS
     )
+
+    # PWA: manifest, service worker e iconos se copian junto al index.html
+    # para que la carpeta de build se pueda publicar tal cual (Pages) y la
+    # demo se pueda instalar y jugar sin conexión.
+    file(GLOB PWA_FILES "${CMAKE_CURRENT_SOURCE_DIR}/pwa/*")
+    add_custom_command(TARGET tresenraya_web POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${PWA_FILES} $<TARGET_FILE_DIR:tresenraya_web>
+        COMMENT "Copiando la PWA (manifest, sw.js e iconos)")
+    # Regenerar los iconos desde el logotipo (opcional: hace falta Pillow).
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND)
+        add_custom_target(pwa_iconos
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../../tools/make_icons.py
+            COMMENT "Regenerando los iconos de la PWA (requiere Pillow)"
+            VERBATIM)
+    endif()
 endif()

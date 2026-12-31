@@ -76,7 +76,7 @@ jobs:
           fi
 
       # 3. Comprobar que el paquete es jugable: tres ficheros, el canvas del
-      #    shell y el módulo .js enlazados.
+      #    shell, el módulo .js enlazados y la PWA (manifest, sw e iconos).
       - name: Comprobar el paquete web
         run: |
           test -s build/web/index.html
@@ -84,6 +84,12 @@ jobs:
           test -s build/web/index.wasm
           grep -q "canvas" build/web/index.html
           grep -q "index.js" build/web/index.html
+          grep -q 'rel="manifest"' build/web/index.html
+          test -s build/web/manifest.webmanifest
+          test -s build/web/sw.js
+          test -s build/web/icon-192.png
+          test -s build/web/icon-512.png
+          test -s build/web/icon-maskable-512.png
           echo "Paquete web OK: $(du -sh build/web | cut -f1)"
 
       # 4. Prueba de humo real: Chromium headless carga la página, juega una

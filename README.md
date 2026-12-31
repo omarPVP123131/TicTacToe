@@ -345,6 +345,9 @@ La versión **WebAssembly** se compila con Emscripten y se publica en **GitHub P
 > solo la calidad a normal (sin supersampling) para seguir siendo jugable. La
 > consola del navegador enseña qué renderer se está usando (`Renderer: opengles2`
 > o `Renderer: software`).
+>
+> Es una **PWA**: se instala como app (icono en la barra de direcciones o «Añadir
+> a pantalla de inicio» en el móvil) y **funciona sin conexión** (service worker).
 
 ### Compilar la versión web en local
 
