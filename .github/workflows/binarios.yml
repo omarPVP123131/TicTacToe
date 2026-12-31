@@ -148,20 +148,42 @@ jobs:
 
       # Si una prueba falla en Windows, su salida se publica como anotación del
       # run (los logs de Actions piden iniciar sesión; las anotaciones no).
-      - name: Anotar los fallos de las pruebas
+      - name: Anotar ctest (lineas 1-10)
         if: failure()
         shell: pwsh
         run: |
           if (Test-Path ctest.log) {
-            $hits = @(Select-String -Path ctest.log -Pattern "FAIL|Fall|fall|Expected|expected|Error|error" | Select-Object -First 10)
-            if ($hits.Count -eq 0) { $hits = @(Get-Content ctest.log | Select-Object -Last 10) }
-            foreach ($h in $hits) { Write-Output ("::error::" + (($h.ToString() -replace "\r?\n", " ").Trim())) }
-            # Resumen del run (visible sin login) con la salida completa de ctest.
-            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value '## ctest (Windows)'
-            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value '```'
-            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value (Get-Content ctest.log -Raw)
-            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value '```'
+            $i = 0
+            Get-Content ctest.log | ForEach-Object {
+              $i++
+              if ($i -ge 1 -and $i -le 10) { Write-Output ("::error::" + $_.Trim()) }
+            }
           }
+
+      - name: Anotar ctest (lineas 11-20)
+        if: failure()
+        shell: pwsh
+        run: |
+          if (Test-Path ctest.log) {
+            $i = 0
+            Get-Content ctest.log | ForEach-Object {
+              $i++
+              if ($i -ge 11 -and $i -le 20) { Write-Output ("::error::" + $_.Trim()) }
+            }
+          }
+
+      - name: Anotar ctest (lineas 21-40)
+        if: failure()
+        shell: pwsh
+        run: |
+          if (Test-Path ctest.log) {
+            $i = 0
+            Get-Content ctest.log | ForEach-Object {
+              $i++
+              if ($i -ge 21 -and $i -le 40) { Write-Output ("::error::" + $_.Trim()) }
+            }
+          }
+
 
       - name: Subir la salida de las pruebas (solo si falla)
         if: failure()
