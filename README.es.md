@@ -366,7 +366,8 @@ idioma, web verificada y CI completo).
 ## Inspiración
 
 La idea del tres en raya es de todos; la idea de este proyecto salió de una
-versión de consola de **Leonardo** ([github.com/Leonardo-dev02](https://github.com/Leonardo-dev02)).
+versión de consola de **Leonardo**
+([Leonardo-dev02/Tic-tac-toe-cpp](https://github.com/Leonardo-dev02/Tic-tac-toe-cpp)).
 Todo lo que hay en este repositorio —librerías, frontends, renderer, pruebas,
 CI y documentación— está escrito desde cero por **Omar Palomares Velasco**
 ([github.com/omarPVP123131](https://github.com/omarPVP123131)).

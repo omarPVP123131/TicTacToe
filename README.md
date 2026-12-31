@@ -373,9 +373,9 @@ verified web build and full CI).
 
 Tic-tac-toe as an idea belongs to everyone; the idea for this project came from
 a small console version by **Leonardo**
-([github.com/Leonardo-dev02](https://github.com/Leonardo-dev02)). Everything in
-this repository — libraries, frontends, renderer, tests, CI and documentation —
-was written from scratch by **Omar Palomares Velasco**
+([Leonardo-dev02/Tic-tac-toe-cpp](https://github.com/Leonardo-dev02/Tic-tac-toe-cpp)).
+Everything in this repository — libraries, frontends, renderer, tests, CI and
+documentation — was written from scratch by **Omar Palomares Velasco**
 ([github.com/omarPVP123131](https://github.com/omarPVP123131)).
 
 ## License
