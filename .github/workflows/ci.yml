@@ -205,7 +205,7 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST_LIBRARY=OFF
           cmake --build build --config Release -j 4
           cmake --install build --config Release --prefix "$env:RUNNER_TEMP\sdl2"
-          "SDL2_DIR=$env:RUNNER_TEMP\sdl2\cmake" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "SDL2_DIR=$env:RUNNER_TEMP\sdl2\lib\cmake\SDL2" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Configurar
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release "-DSDL2_DIR=$env:SDL2_DIR"

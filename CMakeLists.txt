@@ -53,7 +53,12 @@ add_subdirectory(tests)
 # `cmake --install build --prefix ~/.local` deja los dos ejecutables en
 # ~/.local/bin (los datos van en ~/.local/share/tresenraya).
 include(GNUInstallDirs)
-install(TARGETS tresenraya_console tresenraya_sdl RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS tresenraya_console RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+# El frontend SDL solo existe si se encontró SDL2 (ver apps/sdl/CMakeLists.txt);
+# sin él se instala únicamente la consola, sin romper `cmake --install`.
+if(TARGET tresenraya_sdl)
+    install(TARGETS tresenraya_sdl RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
 install(FILES README.md PLAN.md CHANGELOG.md CONTRIBUTING.md LICENSE
               docs/ARQUITECTURA.md docs/GUIAS.md
               docs/REPRODUCIBILIDAD.md docs/DECISIONES.md

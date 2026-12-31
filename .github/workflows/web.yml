@@ -5,21 +5,15 @@
 name: Web (WebAssembly)
 
 on:
+  # Sin filtro de rutas a propósito: con `paths` la primera subida a un repo
+  # vacío no dispara nada (el diff contra la rama por defecto es vacío) y las
+  # etiquetas v* sobre commits que no tocan la web tampoco publicaban. El job
+  # web tarda ~5 min y los pushes a main son pocos: mejor que la demo publicada
+  # coincida siempre con main y con cada Release.
   push:
     branches: [main]
-    paths:
-      - 'apps/web/**'
-      - 'apps/sdl/src/**'
-      - 'libs/**'
-      - 'tools/web_smoke.py'
-      - '.github/workflows/web.yml'
+    tags: ['v*']
   pull_request:
-    paths:
-      - 'apps/web/**'
-      - 'apps/sdl/src/**'
-      - 'libs/**'
-      - 'tools/web_smoke.py'
-      - '.github/workflows/web.yml'
   workflow_dispatch:
 
 permissions:
