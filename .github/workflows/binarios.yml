@@ -156,6 +156,11 @@ jobs:
             $hits = @(Select-String -Path ctest.log -Pattern "FAIL|Fall|fall|Expected|expected|Error|error" | Select-Object -First 10)
             if ($hits.Count -eq 0) { $hits = @(Get-Content ctest.log | Select-Object -Last 10) }
             foreach ($h in $hits) { Write-Output ("::error::" + (($h.ToString() -replace "\r?\n", " ").Trim())) }
+            # Resumen del run (visible sin login) con la salida completa de ctest.
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value '## ctest (Windows)'
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value '```'
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value (Get-Content ctest.log -Raw)
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value '```'
           }
 
       - name: Subir la salida de las pruebas (solo si falla)
