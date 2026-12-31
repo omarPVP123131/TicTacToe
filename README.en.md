@@ -24,6 +24,7 @@ game on any machine.
 | ![Statistics](screenshots/stats.png) | ![Settings](screenshots/settings.png) |
 | ![LAN online](screenshots/online.png) | ![5×5 with K=5](screenshots/playing_5x5.png) |
 | ![Menu in English](screenshots/menu_en.png) | ![Settings in English](screenshots/settings_en.png) |
+| ![Replay](screenshots/replay.png) | ![How to play](screenshots/help.png) |
 
 16:9 window (letterbox, 560×780 scene scaled without distortion):
 
@@ -61,6 +62,19 @@ game on any machine.
   orbits, vignette and a spark running along the winning line — drawn in batches
   with `SDL_RenderGeometry`.
 - **Undo** a move: `DESHACER` button or the `Z` key (`game::Session::undo()`).
+- **Pause**: `P` key, the pause button in the top bar or `ESC` (which resumes
+  instead of leaving). While paused you cannot play and the machine does not
+  move.
+- **How to play**: screen with rules, modes, shortcuts and web notes; open it
+  with the `?` button in the menu or with `H` (or `F1`).
+- **Keyboard shortcuts**: `1-9` and arrows + `Enter` (play), `Z` undo, `N` new,
+  `P` pause, `V` replay, `R` rematch, `L` language, `T` theme, `D` daily
+  challenge, `A` AI vs AI, `H` help, `ESC` menu.
+- **Accessibility and reduced motion**: the UI honours the system's
+  `prefers-reduced-motion` (sweeps, confetti, bounce and the drifting
+  background are switched off; state changes stay instant) and vibrates on
+  mobile when placing a mark and on winning (touch devices only, with sound
+  enabled).
 - **History and statistics** per level in `historial.txt` (`stats` library),
   shown on the `ESTADISTICAS` screen.
 - **Daily challenge**: one puzzle per day, **the same for everyone**: 3×3
@@ -297,7 +311,12 @@ deterministic fake-clock scenario: ACK, retry, dedup, timeout and reconnect),
 `i18n` (runtime language switch and complete keys in both languages) and `flujo`
 (the whole controller: game against the AI, undo, rematch, statistics, settings
 round trip, language, mouse/keyboard and window geometry; only when SDL2 is
-available). **2 809 checks** in total.
+available). **2 861 checks** in total.
+
+The web build adds its own headless Chromium test (`tools/web_smoke.py`): PWA
+(manifest and service worker), a full game, the daily challenge, the replay and
+the language switch; plus a **visual E2E test** that compares 7 deterministic
+captures (`?e2e=1` freezes the animation clock) against `screenshots/web/`.
 
 Coverage is measured with `python3 tools/cobertura.py build` (gcov, no lcov).
 
@@ -378,20 +397,41 @@ emmake cmake --build build/web -j4
 # → build/web/index.html + index.js + index.wasm (open index.html and play)
 
 # Automatic check in headless Chromium (optional):
-#   pip install playwright && python3 -m playwright install chromium
+#   pip install playwright pillow && python3 -m playwright install chromium
 python3 tools/web_smoke.py --web-dir build/web
 ```
 
 The smoke test plays a full game with the keyboard, checks that the history
-reaches `localStorage` and that the `L` key switches the language on both the
-canvas and the HTML. It is the same step `.github/workflows/web.yml` runs before
+reaches `localStorage`, the daily challenge, the replay, the PWA (manifest and
+service worker) and that the `L` key switches the language on both the canvas
+and the HTML. It is the same step `.github/workflows/web.yml` runs before
 publishing to Pages.
+
+### Visual E2E
+
+The web test does not only check that the game works: it also **compares
+captures** against the references in [`screenshots/web/`](screenshots/web).
+The page is opened with `?e2e=1`, which freezes the game's animation clock
+(`ui.anim_frozen`): drawing no longer depends on the instant, so the 7
+captures (menu, playing, result, result in English, help, statistics and
+replay) come out **identical on any machine**. The comparison runs on grayscale
+at half resolution with a tolerance threshold (antialiasing noise); when the
+UI changes on purpose the references are regenerated with `--update-screenshots`.
+
+```bash
+python3 tools/web_smoke.py --web-dir build/web --compare screenshots/web   # in CI
+python3 tools/web_smoke.py --web-dir build/web --update-screenshots       # after a UI change
+```
+
+The desktop captures (`screenshots/*.png`, the ones in the README) are
+regenerated with `python3 tools/capturas.py`, which runs the SDL frontend
+headless (`--captura`) with fixed sample data.
 
 ## Changelog
 
-See [`CHANGELOG.md`](CHANGELOG.md): everything that changed up to v2.3.0
+See [`CHANGELOG.md`](CHANGELOG.md): everything that changed up to v2.4.0
 (9 libraries, 3 frontends, reliable netplay, resizable window, language switch,
-verified web build and full CI).
+PWA, daily challenge, replay, verified web build and full CI).
 
 ## Inspiration
 

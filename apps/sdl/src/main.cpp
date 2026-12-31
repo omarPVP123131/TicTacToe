@@ -248,6 +248,18 @@ void prepare_capture(app::App& app, const std::string& state, std::uint32_t now)
         app.replay_step(5, now, false);
         app.ui.screen_time = now - 1000;  // sin fundido de entrada
         app.ui.last_move_time = now - 1000;  // animación de la ficha terminada
+    } else if (state == "help") {
+        app.ui.screen = ui::Screen::Help;
+    } else if (state == "paused") {
+        fill_partial_game(app.game, 4);
+        app.ui.last_move_cell = app.game.history().back().cell;
+        app.ui.last_move_player = static_cast<int>(app.game.history().back().player);
+        app.ui.last_move_time = now - 1000;
+        app.ui.score_x = 2;
+        app.ui.score_o = 1;
+        app.ui.draws = 1;
+        app.ui.paused = true;
+        app.ui.screen = ui::Screen::Playing;
     } else if (state == "spectator") {
         // IA vs IA de ejemplo: las dos fichas las ha movido la máquina.
         fill_partial_game(app.game, 5);
@@ -288,7 +300,7 @@ void print_usage() {
     std::printf(
         "Tres en Raya — frontend SDL2\n"
         "uso: tresenraya_sdl [opciones]\n"
-        "  --captura|--capture <archivo> [menu|playing|result|stats|settings|online|replay] [tema]\n"
+        "  --captura|--capture <archivo> [menu|playing|result|stats|settings|online|replay|help|paused|spectator] [tema]\n"
         "  --gif <prefijo>        genera frames BMP de una jugada animada\n"
         "  --tema|--theme 0|1|2   oscuro (0), claro (1), retro (2)\n"
         "  --idioma|--language es|en   idioma de la interfaz\n"

@@ -258,6 +258,19 @@ int main() {
     // caso se fuerza la calidad normal (sin supersampling) desde el arranque.
     if (g_software) g_app.ui.low_perf = true;
 
+    // Accesibilidad: si el sistema pide movimiento reducido
+    // (prefers-reduced-motion), el juego apaga las animaciones decorativas
+    // (las fichas aparecen sin rebote, no hay barridos ni confeti).
+    g_app.ui.reduced_motion = EM_ASM_INT({ return window.TTT_reduced_motion ? 1 : 0; }) != 0;
+
+    // Pruebas E2E: con ?e2e=1 el reloj de animación se congela en un instante
+    // fijo. La partida se juega igual (la lógica usa el reloj real), pero lo
+    // que se dibuja no depende del instante: las capturas son deterministas.
+    if (EM_ASM_INT({ return window.TTT_e2e ? 1 : 0; }) != 0) {
+        g_app.ui.anim_frozen = true;
+        g_app.ui.anim_freeze_ms = 8000;
+    }
+
     g_ss = (g_app.ui.low_perf || g_app.ui.settings.quality == 0) ? 1 : 2;
     g_ss_tex = make_ss(g_ss);
 

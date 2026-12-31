@@ -14,7 +14,7 @@
 | **Pruebas** | ✅ 11 suites, todas pasan | Una por librería: domain, rng, ai, game, record, sound, stats, net, netplay (dos procesos reales + escenario determinista con reloj falso), i18n (idioma en caliente y claves completas) y flujo (controlador UI, 81 comprobaciones). |
 | **Reproducibilidad** | ✅ verificada | Misma semilla = misma partida byte a byte. Formato de registro propio con suma. Compilación determinista. |
 | **CI** | ✅ 6 jobs + web | gcc/clang con `-Werror` (y consola con idioma en caliente), SDL2 con capturas headless (6 estados en español e inglés, 16:9, ALTA), netplay de extremo a extremo (2 instancias), **ASan + UBSan**, **cobertura con gcov**, **Windows (MSVC + Winsock2)**, determinismo de compilación, build web (Emscripten). |
-| **Documentación** | ✅ | `docs/ARQUITECTURA.md`, `docs/DECISIONES.md` (14 ADR + diagramas), `docs/REPRODUCIBILIDAD.md`, `docs/GUIAS.md`, `README.md`, `CONTRIBUTING.md`, `LICENSE`. |
+| **Documentación** | ✅ | `docs/ARQUITECTURA.md`, `docs/DECISIONES.md` (18 ADR + diagramas), `docs/REPRODUCIBILIDAD.md`, `docs/GUIAS.md`, `README.md`, `CONTRIBUTING.md`, `LICENSE`. |
 
 ## 1. Decisiones arquitectónicas (ya cerradas)
 
@@ -171,6 +171,40 @@ recuerde los datos**, que el CI sea más duro y que el repo quede listo para un 
 - [x] **Documentación al día**: README (ADR, ventana, red fiable, instalación,
       CI), `PLAN.md` (hito G), `docs/ARQUITECTURA.md` (`viewport`, `tools/`,
       protocolo v2), `docs/GUIAS.md` (capturas 16:9, cobertura, `run.sh`).
+
+### Hito I — PWA, repetición, reto diario, accesibilidad y E2E visual (v2.4) ✅ hecho
+
+Lo que se pidió después de publicar: que la demo **se pueda instalar y jugar sin
+conexión**, que se pueda **repetir una partida guardada**, un **reto diario**
+idéntico para todo el mundo, **IA vs IA**, una interfaz más accesible y que el
+**CI detecte cambios visuales**.
+
+- [x] **PWA**: `apps/web/pwa/` con `manifest.webmanifest` (standalone, rutas
+      relativas), `sw.js` (red primero para html/js/wasm, caché para manifest e
+      iconos) e iconos generados desde el logotipo (`tools/make_icons.py`);
+      `shell.html` registra el service worker en https/localhost y CMake copia
+      la carpeta junto al `index.html`. `web_smoke.py` y `web.yml` lo comprueban.
+- [x] **Repetición de partidas**: `stats::GameResult` guarda tablero, jugadas y
+      marca de reto diario en `historial.txt` (formato extendido compatible
+      hacia atrás); pantalla `REPETICIÓN` con tablero reconstruido, progreso,
+      botones ◀ ▶ / reproducir-pausa / salir y avance automático. Se abre con
+      `V` en el resultado o con un clic en una partida de `ESTADÍSTICAS`.
+- [x] **Reto diario**: tablero 3×3 e IA Normal con semilla FNV-1a de la fecha;
+      `stats` calcula `daily_streak` y `daily_played`, que se ven en
+      `ESTADÍSTICAS` y en la tarjeta `RETO DIARIO` del menú.
+- [x] **IA vs IA (espectador)**: modo 4 de `start_game`, tarjeta en el menú,
+      tecla `A` y `--espectador [--rondas N]` en la versión de escritorio.
+      No cuenta para las estadísticas.
+- [x] **Accesibilidad y UX**: pantalla `CÓMO JUGAR` (`?`, `H`, `F1`), pausa
+      (`P`, botón, `ESC`), `prefers-reduced-motion`, vibración táctil
+      (`navigator.vibrate`), y más atajos (`D`, `A`, `R`, `V`, `H`, `P`).
+- [x] **E2E visual**: `?e2e=1` congela el reloj de animación
+      (`ui.anim_frozen`); `tools/web_smoke.py` compara 7 capturas contra
+      `screenshots/web/` (umbral de tolerancia) y `--update-screenshots` las
+      regenera; `tools/capturas.py` regenera las de escritorio.
+- [x] **Documentación**: CHANGELOG 2.4.0, README es/en (PWA, repetición, reto
+      diario, espectador, ayuda, pausa, E2E visual), `docs/GUIAS.md`,
+      `docs/ARQUITECTURA.md`, ADR-17 (PWA) y ADR-18 (E2E visual).
 
 ## 3. Backlog listo para copiar como Issues
 

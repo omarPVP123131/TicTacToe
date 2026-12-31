@@ -48,6 +48,11 @@
             outline: none;
         }
         footer { margin-top: 16px; font-size: 0.75rem; color: #5b6478; text-align: center; }
+        /* Movimiento reducido: la página no anima nada (el canvas lo gestiona
+           el propio juego, que también lo detecta). */
+        @media (prefers-reduced-motion: reduce) {
+            * { transition: none !important; animation: none !important; }
+        }
     </style>
 </head>
 <body>
@@ -103,6 +108,24 @@
                 return false;
             }
         };
+        // --- Accesibilidad y pruebas en el navegador ---
+        // Movimiento reducido: el juego lo consulta al arrancar y apaga las
+        // animaciones decorativas (quedan los cambios de estado).
+        // Táctil: solo se vibra en dispositivos de puntero grueso (móvil).
+        // e2e: con ?e2e=1 el reloj de animación se congela, para que las
+        // capturas de la prueba E2E salgan idénticas en cualquier máquina.
+        try {
+            window.TTT_reduced_motion =
+                window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        } catch (e) {
+            window.TTT_reduced_motion = false;
+        }
+        try {
+            window.TTT_touch = window.matchMedia('(pointer: coarse)').matches;
+        } catch (e) {
+            window.TTT_touch = false;
+        }
+        window.TTT_e2e = /(\?|&)e2e=1/.test(location.search);
         // El canvas es el que está en el DOM: se le pasa a Emscripten antes de
         // que se cargue el módulo (si no, Module.canvas queda vacío).
         var Module = { canvas: document.getElementById('canvas') };

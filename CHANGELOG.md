@@ -44,6 +44,28 @@ y documentación.
   (`--espectador --rondas N` encadena N partidas y sale: lo usa el CI). No se
   registra en el historial.
 
+- **Pantalla `CÓMO JUGAR`**: reglas, modos, atajos y notas de la versión web,
+  en cuatro tarjetas. Se abre con el botón `?` del menú o con `H` (o `F1`).
+- **Pausa**: tecla `P`, botón de pausa en la barra superior o `ESC` (que
+  reanuda en vez de salir). Mientras está en pausa no se puede jugar y la
+  máquina no mueve; la partida queda tapada por un velo con el aviso.
+- **Movimiento reducido** (`prefers-reduced-motion`): la web lo detecta del
+  sistema y apaga las animaciones decorativas (barridos de luz, confeti,
+  rebotes, aparición escalonada, vaivén del título y halos en movimiento).
+  Los cambios de estado siguen siendo instantáneos.
+- **Vibración en móvil**: `navigator.vibrate` al colocar una ficha y al ganar
+  (solo en dispositivos táctiles, con el sonido activado y si el navegador
+  lo soporta; en escritorio no hace nada).
+- **Más atajos**: `D` reto diario, `A` IA vs IA, `H`/`F1` ayuda, `P` pausa,
+  `R` revancha, `V` repetición, `T` tema, `N` nueva, `Z` deshacer, `L` idioma.
+- **E2E visual en CI**: `tools/web_smoke.py` abre la página con `?e2e=1` (el
+  juego congela su reloj de animación con `ui.anim_frozen`), guarda 7 capturas
+  en estados fijos y las compara contra `screenshots/web/` con umbral de
+  tolerancia; `--update-screenshots` regenera las referencias tras un cambio
+  intencionado. `tools/capturas.py` regenera las capturas de escritorio
+  (`screenshots/*.png`) con `--captura`, que ahora tiene estados `replay`,
+  `help`, `paused` y `spectator`.
+
 ### Corregido
 
 - Un empate se guardaba con el ganador en blanco y la línea **no se podía

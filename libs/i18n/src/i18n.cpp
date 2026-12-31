@@ -174,6 +174,13 @@ const Entry kTable[] = {
     {"help.k1", "Flechas + Enter o 1-9: jugar · Z: deshacer · N: nueva", "Arrows + Enter or 1-9: play · Z: undo · N: new"},
     {"help.k2", "P: pausa · V: repeticion · L: idioma · ESC: menu", "P: pause · V: replay · L: language · ESC: menu"},
     {"help.k3", "En el menu: D reto diario · A IA vs IA · H ayuda", "In the menu: D daily challenge · A AI vs AI · H help"},
+    {"help.web", "EN EL NAVEGADOR", "IN THE BROWSER"},
+    {"help.p1", "La web es una PWA: se instala como app (icono o menu).",
+     "The web version is a PWA: install it as an app (icon or menu)."},
+    {"help.p2", "Se juega sin conexion: los ficheros se guardan en cache.",
+     "It plays offline: the game files are cached."},
+    {"help.p3", "Los ajustes y el historial se guardan en el navegador.",
+     "Settings and history are saved in the browser."},
     {"help.back", "VOLVER", "BACK"},
     {"help.back_hint", "ESC O CLIC PARA VOLVER", "ESC OR CLICK TO GO BACK"},
 

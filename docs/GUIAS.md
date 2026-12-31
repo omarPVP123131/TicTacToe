@@ -85,12 +85,13 @@ compila y se prueba en `ci.yml`, y repetirlo era el mismo trabajo dos veces.
 ### Captura headless (para CI y pruebas visuales)
 
 ```bash
-# Los 6 estados de la interfaz (+ tema opcional 0 oscuro, 1 claro, 2 retro).
-for state in menu playing result stats settings online; do
+# Los 10 estados de la interfaz (+ tema opcional 0 oscuro, 1 claro, 2 retro).
+for state in menu playing result stats settings online replay help paused spectator; do
   SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
     ./build/apps/sdl/tresenraya_sdl --captura "captura_${state}.bmp" "$state"
 done
-# Otras opciones: --tema 1|2, --tablero 5 4, --puerto N, --unir IP[:P], --autopiloto
+# Otras opciones: --tema 1|2, --tablero 5 4, --puerto N, --unir IP[:P], --autopiloto,
+# --espectador (IA vs IA), --diario (reto diario), --rondas N
 # Ventana 16:9 (letterbox) y calidad ALTA (supersampling 2x):
 ./build/apps/sdl/tresenraya_sdl --captura captura_16x9.bmp menu 0 --ventana 1280 720
 ./build/apps/sdl/tresenraya_sdl --captura captura_alta.bmp playing 0 --calidad 1
@@ -100,8 +101,38 @@ done
 ```
 
 Cada opción tiene su alias en inglés: `--capture`, `--theme`, `--board`,
-`--port`, `--join`, `--autopilot`, `--rounds`, `--language`, `--quality`,
-`--window`, `--no-config` y `--help`.
+`--port`, `--join`, `--autopilot`, `--spectator`, `--daily`, `--rounds`,
+`--language`, `--quality`, `--window`, `--no-config` y `--help`.
+
+Las capturas del README (`screenshots/*.png`) se regeneran todas de una vez
+con `python3 tools/capturas.py` (llama a `--captura` con los datos de ejemplo
+fijos y pasa de BMP a PNG con Pillow).
+
+### E2E visual de la web
+
+`tools/web_smoke.py` hace dos cosas: la prueba de humo (canvas, PWA, partida,
+reto diario, repetición, historial, idioma y consola) y, si se le pasa
+`--compare`, una **comparación visual** contra las referencias de
+`screenshots/web/`:
+
+```bash
+# En CI (web.yml):
+pip install playwright pillow && python3 -m playwright install chromium
+python3 tools/web_smoke.py --web-dir build/web --screenshots capturas-e2e \
+        --compare screenshots/web
+
+# Tras cambiar la interfaz a propósito: regenerar las referencias
+python3 tools/web_smoke.py --web-dir build/web --update-screenshots
+```
+
+La página se abre con `?e2e=1`: el frontend web activa `ui.anim_frozen`
+(`anim_freeze_ms = 8000`), así que el dibujo no depende del instante y las
+capturas salen idénticas en cualquier máquina (la lógica sigue con el reloj
+real: la partida se juega normal). Son 7 capturas: menú, partida, resultado,
+resultado en inglés, ayuda, estadísticas y repetición. La comparación es en
+gris y a media resolución con umbral de tolerancia (ruido de antialiasing); si
+una captura se sale del umbral, el script dice cuál y el workflow sube las
+capturas nuevas como artefacto.
 
 ### Cambiar el idioma
 

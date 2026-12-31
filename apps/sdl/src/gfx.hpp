@@ -89,6 +89,7 @@ enum class Icon {
     Next,
     Calendar,
     Eye,
+    Help,
 };
 
 void icon(Canvas& cv, Icon id, float cx, float cy, float size, SDL_Color c, float stroke);

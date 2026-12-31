@@ -368,6 +368,76 @@ tests; solo cambia qué backend elige SDL.
 
 ---
 
+## ADR-17 · La demo web es una PWA: manifest, service worker y caché por tipo de fichero
+
+**Contexto.** La demo publicada en Pages se juega, pero no se puede instalar
+como app ni abrir sin conexión, y en el móvil se ve como una página más. Los
+ajustes y el historial ya viven en `localStorage`, pero el motor (`index.wasm`,
+~900 kB) y el código (`index.js`) hay que descargarlos cada vez.
+
+**Decisión.** `apps/web/pwa/` añade `manifest.webmanifest` (`standalone`,
+`start_url`/`scope` relativos: Pages sirve la demo bajo `/TicTacToe/`, así que
+nada de rutas absolutas), `sw.js` e iconos generados desde el logotipo con
+`tools/make_icons.py` (Pillow, 4× supersample, determinista: 192, 512, 512
+maskable y 180 de iOS). El CMake del frontend web copia esa carpeta junto al
+`index.html` (`POST_BUILD`), de modo que `build/web` se publica tal cual. El
+service worker usa **red primero** para la navegación, `.html`, `.js` y `.wasm`
+(los cambios publicados llegan en cuanto hay conexión) y **caché primero**
+para el manifest y los iconos; solo atiende GET del mismo origen, con
+`skipWaiting` + `clients.claim` y limpieza de cachés antiguas por nombre de
+versión. El registro vive en `shell.html` y solo se hace en https/localhost:
+si el navegador no lo soporta, el juego funciona igual.
+
+**Alternativas descartadas.** Caché solo para todo (los cambios tardarían en
+llegar y un build roto se quedaría pegado); Workbox (dependencia externa para
+cuatro líneas de estrategia); `vite-plugin-pwa` (obliga a cambiar el build);
+service worker con rutas absolutas (en Pages la demo no está en la raíz).
+
+**Coste.** Hay que acordarse de subir `CACHE` cuando cambie la lista de
+ficheros cacheados, y la primera visita necesita red. `web_smoke.py` comprueba
+que el manifest está enlazado y el service worker activo, y `web.yml` verifica
+que los ficheros nuevos están en el paquete.
+
+**Estado.** Aceptada.
+
+---
+
+## ADR-18 · E2E visual con reloj de animación congelado
+
+**Contexto.** La interfaz se anima con `ui.anim_now` (milisegundos desde el
+arranque), así que dos capturas de la misma pantalla nunca son idénticas:
+cambian el vaivén del título, los halos, el barrido de luz de las tarjetas, el
+pulso del marco y el confeti. Comparar capturas en CI parecía condenado a
+fallar.
+
+**Decisión.** La página acepta `?e2e=1` y con eso el frontend web activa
+`ui.anim_frozen` con un instante fijo (`anim_freeze_ms = 8000`). El dibujo usa
+ese reloj congelado; la lógica (turnos, pausa de «pensando», avance automático
+de la repetición) sigue usando el reloj real, así que la partida se juega
+normal. `on_round_over` fija el instante del triunfo en `anim_freeze_ms - 400`
+para que el confeti salga siempre en el mismo punto. Con eso, `web_smoke.py`
+guarda 7 capturas en estados fijos (menú, partida, resultado, resultado en
+inglés, ayuda, estadísticas y repetición) y las compara contra
+`screenshots/web/`: en gris, a media resolución, con umbral de diferencia
+media y de píxeles que se pasan de 32/255 (tolera ruido de antialiasing, no un
+cambio de interfaz). Si el cambio es intencionado, `--update-screenshots`
+regenera las referencias. Las capturas de escritorio se generan aparte con
+`tools/capturas.py` (`--captura` con datos de ejemplo fijos).
+
+**Alternativas descartadas.** Desactivar las animaciones en la prueba (no
+probaría lo que se ve y las capturas perderían el confeti y los barridos);
+comparar a tamaño completo sin tolerancia (el antialiasing y la versión de
+Chromium del runner romperían el CI); comparar a mano en cada PR (no escala).
+
+**Coste.** Las referencias hay que regenerarlas cuando la interfaz cambia a
+propósito; el modo `?e2e=1` es código de prueba que vive en el frontend. A
+cambio, cualquier regresión visual (un botón descolocado, un texto que se
+sale, un color cambiado) se detecta en el CI del PR.
+
+**Estado.** Aceptada.
+
+---
+
 ## Diagramas
 
 ### Módulos y dependencias
@@ -418,11 +488,18 @@ sequenceDiagram
 ```mermaid
 stateDiagram-v2
     [*] --> Menu
-    Menu --> Playing: 1 jugador / 2 jugadores / online
+    Menu --> Playing: 1 jugador / 2 jugadores / online / reto diario / IA vs IA
     Menu --> Configuracion: CONFIGURACION
     Menu --> Estadisticas: ESTADISTICAS
+    Menu --> Ayuda: botón ? o H
     Configuracion --> Menu: VOLVER / ESC
     Estadisticas --> Menu: VOLVER / ESC
+    Ayuda --> Menu: VOLVER / ESC
+    Estadisticas --> Repeticion: clic en una partida con jugadas
+    Repeticion --> Estadisticas: ESC / SALIR
+    Resultado --> Repeticion: V
+    Repeticion --> Resultado: ESC / SALIR
+    Playing --> Playing: P o botón de pausa (velo de PAUSA)
     Playing --> Resultado: fin de ronda
     Resultado --> Playing: REVANCHA (Nueva ronda)
     Resultado --> Menu: MENÚ

@@ -20,6 +20,10 @@
 #include "sound/synth.hpp"
 #include "view.hpp"
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 namespace app {
 
 namespace {
@@ -228,6 +232,7 @@ void App::mark_local_move(int cell, domain::Player player, std::uint32_t now) {
 
 bool App::try_play_cell(int cell, std::uint32_t now) {
     if (ui.screen != ui::Screen::Playing) return false;
+    if (ui.paused) return false;
     if (spectator) return false;  // IA vs IA: aquí no juega ninguna persona
     if (game.is_over()) return false;
     if (cell < 0 || cell >= game.board().cell_count()) return false;
@@ -242,6 +247,7 @@ bool App::try_play_cell(int cell, std::uint32_t now) {
     mark_local_move(cell, player, now);
     if (ui.online) (void)net.send_move(cell);  // el rival juega su turno
     sfx.play(sound::tick());
+    haptic(8);
     return true;
 }
 
@@ -281,6 +287,7 @@ void App::start_game(int mode, std::uint32_t now) {
         engine.set_level(ai::Level::Normal);
         engine.set_seed(daily_seed_for(today_date()));
     }
+    ui.paused = false;
     ui.spectator = spectator;
     ui.daily = daily;
     ui.daily_date = daily ? today_date() : std::string();
@@ -339,6 +346,7 @@ void App::new_round(std::uint32_t now) {
     ui.last_move_cell = -1;
     ui.last_move_player = ' ';
     think_pending = false;
+    ui.paused = false;
     ui.machine_thinking = false;
     ui.nodes_searched = 0;
     ui.hover = ui::kHoverNone;
@@ -396,6 +404,7 @@ void App::go_menu(std::uint32_t now) {
 
 void App::open_stats(std::uint32_t now) {
     refresh_stats();
+    ui.paused = false;
     ui.previous = ui.screen;
     ui.screen = ui::Screen::Stats;
     ui.screen_time = now;
@@ -404,6 +413,7 @@ void App::open_stats(std::uint32_t now) {
 }
 
 void App::open_settings(std::uint32_t now) {
+    ui.paused = false;
     ui.previous = ui.screen;
     ui.screen = ui::Screen::Settings;
     ui.screen_time = now;
@@ -438,6 +448,7 @@ void App::open_replay_from_game(std::uint32_t now) {
     ui.replay.index = 0;
     ui.replay.total = static_cast<int>(replay_moves.size());
     ui.replay.playing = false;
+    ui.previous_before_replay = ui.previous;
     ui.previous = ui.screen;
     ui.screen = ui::Screen::Replay;
     ui.screen_time = now;
@@ -471,6 +482,7 @@ void App::open_replay_entry(std::size_t entry_index, std::uint32_t now) {
     ui.replay.index = 0;
     ui.replay.total = static_cast<int>(replay_moves.size());
     ui.replay.playing = false;
+    ui.previous_before_replay = ui.previous;
     ui.previous = ui.screen;
     ui.screen = ui::Screen::Replay;
     ui.screen_time = now;
@@ -537,7 +549,14 @@ void App::replay_exit(std::uint32_t now) {
     replay_active = false;
     replay_playing = false;
     ui.replay.playing = false;
-    back_from_overlay(now);
+    // Vuelve a la pantalla desde la que se abrió (resultado o estadísticas) y
+    // restaura el overlay que había debajo, para que otro ESC siga funcionando
+    // (si se venía de ESTADÍSTICAS, el siguiente ESC tiene que ir al menú).
+    ui.screen = ui.previous;
+    ui.previous = ui.previous_before_replay;
+    ui.screen_time = now;
+    ui.hover = ui::kHoverNone;
+    sfx.play(sound::click());
 }
 
 void App::toggle_sound() {
@@ -553,6 +572,42 @@ void App::toggle_language() {
     refresh_stats();  // las etiquetas del historial salen de la tabla
     save_settings();
     sfx.play(sound::click());
+}
+
+void App::toggle_pause(std::uint32_t now) {
+    if (ui.screen != ui::Screen::Playing || ui.online || game.is_over()) return;
+    ui.paused = !ui.paused;
+    think_pending = false;
+    ui.machine_thinking = false;
+    ui.hover = ui::kHoverNone;
+    ui.screen_time = now;
+    sfx.play(sound::click());
+}
+
+void App::open_help(std::uint32_t now) {
+    ui.previous = ui.screen;
+    ui.paused = false;
+    ui.screen = ui::Screen::Help;
+    ui.screen_time = now;
+    ui.hover = ui::kHoverNone;
+    sfx.play(sound::click());
+}
+
+void App::haptic(int ms) {
+    // Vibración háptica en móvil: sigue al ajuste de sonido y solo actúa en
+    // dispositivos táctiles (shell.html lo detecta con `pointer: coarse`).
+    if (!ui.settings.sound) return;
+#ifdef __EMSCRIPTEN__
+    EM_ASM(
+        {
+            try {
+                if (window.TTT_touch && navigator.vibrate) navigator.vibrate($0);
+            } catch (e) { /* sin vibración: se ignora */ }
+        },
+        ms);
+#else
+    (void)ms;  // el escritorio no vibra
+#endif
 }
 
 void App::apply_preset(int col) {
@@ -630,18 +685,25 @@ void App::on_round_over(std::uint32_t now) {
     switch (st) {
         case domain::State::XWins:
             ui.score_x++;
-            ui.win_time = static_cast<int>(now);
+            // Con el reloj congelado (capturas E2E) el instante del triunfo es
+            // fijo, para que la captura salga idéntica en cualquier máquina.
+            ui.win_time =
+                static_cast<int>(ui.anim_frozen ? (ui.anim_freeze_ms - 400u) : now);
             sfx.play(sound::victory());
+            haptic(30);
             break;
         case domain::State::OWins:
             ui.score_o++;
-            ui.win_time = static_cast<int>(now);
+            ui.win_time =
+                static_cast<int>(ui.anim_frozen ? (ui.anim_freeze_ms - 400u) : now);
             sfx.play(sound::victory());
+            haptic(30);
             break;
         case domain::State::Draw:
             ui.draws++;
             ui.win_time = -1;
             sfx.play(sound::draw());
+            haptic(15);
             break;
         default:
             return;
@@ -700,6 +762,7 @@ int App::hover_focus_next(int delta) {
             for (int c = 0; c < 3; ++c) ids.push_back(ui::kHoverQuickLevel - c);
             for (int c = 0; c < 3; ++c) ids.push_back(ui::kHoverQuickTheme - c);
             for (int c = 0; c < 4; ++c) ids.push_back(ui::kHoverQuickBoard - c);
+            ids.push_back(ui::kHoverHelp);
             ids.push_back(ui::kHoverSound);
             ids.push_back(ui::kHoverGear);
             ids.push_back(ui::kHoverSettings);
@@ -720,6 +783,9 @@ int App::hover_focus_next(int delta) {
         case ui::Screen::Replay:
             ids = {ui::kHoverReplayPrev, ui::kHoverReplayPlay, ui::kHoverReplayNext,
                    ui::kHoverReplayExit};
+            break;
+        case ui::Screen::Help:
+            ids = {ui::kHoverHelpBack};
             break;
         case ui::Screen::Settings: {
             const int counts[ui::kSettingsRows] = {3, 2, 2, 2, 2, 2, 3, 3, 2};
@@ -765,6 +831,7 @@ void App::activate_hover(std::uint32_t now) {
             else if (h == ui::kHoverSpectator) start_game(4, now);
             else if (h == ui::kHoverSound) toggle_sound();
             else if (h == ui::kHoverLanguage) toggle_language();
+            else if (h == ui::kHoverHelp) open_help(now);
             else if (h == ui::kHoverGear || h == ui::kHoverSettings) open_settings(now);
             else if (h == ui::kHoverStats) open_stats(now);
             else if (h >= ui::kHoverQuickLevel - 2 && h <= ui::kHoverQuickLevel) {
@@ -789,6 +856,7 @@ void App::activate_hover(std::uint32_t now) {
             else if (h == ui::kHoverMenuPlaying) go_menu(now);
             else if (h == ui::kHoverSound) toggle_sound();
             else if (h == ui::kHoverLanguage) toggle_language();
+            else if (h == ui::kHoverPause) toggle_pause(now);
             else if (h == ui::kHoverGear) open_settings(now);
             break;
         }
@@ -808,6 +876,10 @@ void App::activate_hover(std::uint32_t now) {
                     open_replay_entry(static_cast<std::size_t>(ui.recent_index[row]), now);
                 }
             }
+            break;
+
+        case ui::Screen::Help:
+            if (h == ui::kHoverHelpBack) back_from_overlay(now);
             break;
 
         case ui::Screen::Replay:
@@ -885,7 +957,13 @@ void App::handle_key(SDL_Keycode key, std::uint32_t now) {
                 break;
             case ui::Screen::Stats:
             case ui::Screen::Settings:
+            case ui::Screen::Help:
                 back_from_overlay(now);
+                break;
+            case ui::Screen::Playing:
+                // En pausa, ESC (o P) continúa la partida; si no, vuelve al menú.
+                if (ui.paused) toggle_pause(now);
+                else go_menu(now);
                 break;
             case ui::Screen::Replay:
                 replay_exit(now);
@@ -960,6 +1038,8 @@ void App::handle_key(SDL_Keycode key, std::uint32_t now) {
             undo_move(now);
         } else if (key == SDLK_m) {
             go_menu(now);
+        } else if (key == SDLK_p) {
+            toggle_pause(now);
         }
     } else if (ui.screen == ui::Screen::Result) {
         if (key == SDLK_r) {
@@ -976,6 +1056,8 @@ void App::handle_key(SDL_Keycode key, std::uint32_t now) {
             start_game(3, now);  // reto diario
         } else if (key == SDLK_a) {
             start_game(4, now);  // IA vs IA (espectador)
+        } else if (key == SDLK_h || key == SDLK_F1) {
+            open_help(now);  // cómo jugar
         }
     }
 }
@@ -1054,7 +1136,17 @@ void App::autopilot_step(std::uint32_t now) {
 //  Actualización por frame
 // ----------------------------------------------------------------------------
 void App::update(std::uint32_t now) {
-    ui.anim_now = now;
+    if (ui.anim_frozen) {
+        // Reloj de animación congelado (capturas E2E deterministas): el dibujo
+        // no depende del instante real; la lógica (turnos, pausas) sigue con
+        // `now`.
+        ui.anim_now = ui.anim_freeze_ms;
+        ui.screen_time = ui.anim_freeze_ms > 5000u ? ui.anim_freeze_ms - 5000u : 0u;
+        ui.last_move_time = ui.screen_time;
+        ui.press_time = 0;
+    } else {
+        ui.anim_now = now;
+    }
 
     // --- Red (netplay LAN): solo se lee mientras se juega, para que los
     // mensajes del rival queden encolados si estamos en la pantalla de
@@ -1133,7 +1225,8 @@ void App::update(std::uint32_t now) {
     ui.machine_thinking = false;
     const bool machine_turn_now =
         (vs_ai && !ui.online && game.turn() == domain::PLAYER_O) || spectator;
-    if (!ui.online && ui.screen == ui::Screen::Playing && machine_turn_now && !game.is_over()) {
+    if (!ui.online && ui.screen == ui::Screen::Playing && machine_turn_now && !game.is_over() &&
+        !ui.paused) {
         if (!think_pending) {
             think_pending = true;
             think_start = now;

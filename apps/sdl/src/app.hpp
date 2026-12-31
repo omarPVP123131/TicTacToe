@@ -84,6 +84,9 @@ struct App {
     void back_from_overlay(std::uint32_t now);
     void toggle_sound();
     void toggle_language();       // español ↔ inglés en caliente
+    void toggle_pause(std::uint32_t now);
+    void open_help(std::uint32_t now);
+    void haptic(int ms);          // vibración en móvil (no-op en escritorio)
     void set_hover(int id);
 
     // --- Repetición (REPLAY) ---

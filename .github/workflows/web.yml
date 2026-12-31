@@ -92,13 +92,25 @@ jobs:
           test -s build/web/icon-maskable-512.png
           echo "Paquete web OK: $(du -sh build/web | cut -f1)"
 
-      # 4. Prueba de humo real: Chromium headless carga la página, juega una
-      #    partida, comprueba el historial en localStorage y el cambio de idioma.
-      - name: Prueba de humo en Chromium
+      # 4. Prueba de humo + E2E visual: Chromium headless carga la página con
+      #    ?e2e=1 (reloj de animación congelado), juega una partida, el reto
+      #    diario y la repetición, y compara 7 capturas deterministas contra
+      #    screenshots/web/. Las capturas nuevas se guardan en capturas-e2e/
+      #    para poder verlas si algo falla.
+      - name: Prueba de humo y E2E visual en Chromium
         run: |
-          pip install playwright
+          pip install playwright pillow
           python3 -m playwright install --with-deps chromium
-          python3 tools/web_smoke.py --web-dir build/web
+          python3 tools/web_smoke.py --web-dir build/web --screenshots capturas-e2e \
+                  --compare screenshots/web
+
+      - name: Subir las capturas E2E (solo si algo falla)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas-e2e
+          path: capturas-e2e
+          if-no-files-found: ignore
 
       # 5. Publicar en Pages.
       - name: Cargar páginas en Pages

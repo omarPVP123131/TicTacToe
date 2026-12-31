@@ -1,18 +1,34 @@
 #!/usr/bin/env python3
-"""Prueba de humo del frontend web (WebAssembly) en un Chromium headless.
+"""Prueba de humo y prueba E2E visual del frontend web (WebAssembly).
 
-Sirve build/web por HTTP, abre la página en Chromium (Playwright), juega una
-partida con el teclado, cambia el idioma con «L» y comprueba que el juego y el
-HTML de la página están vivos:
+Sirve build/web por HTTP, abre la página en Chromium (Playwright) y comprueba:
 
-  · el canvas tiene el tamaño lógico del juego (560x780),
-  · una partida completa deja su entrada en localStorage (ttt_history),
-  · la tecla «L» cambia el idioma del canvas y el texto de la página.
+  1. Humo funcional
+     · el canvas tiene el tamaño lógico del juego (560x780),
+     · PWA: manifest enlazado con `standalone` e iconos, y service worker
+       registrado y activo,
+     · una partida completa (teclado 1-9) deja su entrada en localStorage,
+     · el reto diario (`D`) se juega y queda marcado como diario en el
+       historial,
+     · la tecla `L` cambia el idioma del canvas y el texto de la página.
+
+  2. E2E visual (opcional con `--compare DIR`)
+     La página se abre con `?e2e=1`: el juego congela su reloj de animación
+     (ui.anim_frozen), así que el dibujo no depende del instante y las capturas
+     son deterministas. Se guardan 7 capturas en estados fijos (menú, partida,
+     resultado, resultado en inglés, ayuda, estadísticas y repetición) y se
+     comparan contra las de referencia de `screenshots/web/` con un umbral de
+     tolerancia (una diferencia de dibujo pequeño no rompe el CI; un cambio de
+     interfaz sí).
+
+     · `--update-screenshots`: (re)genera las referencias en `screenshots/web/`
+       y no compara nada. Se usa cuando la interfaz cambia a propósito.
 
 Uso:
     python3 tools/web_smoke.py [--web-dir build/web] [--screenshots DIR]
+                               [--compare DIR] [--update-screenshots]
 
-Requiere: pip install playwright && python3 -m playwright install chromium
+Requiere: pip install playwright pillow && python3 -m playwright install chromium
 (Si no está instalado, el script lo explica y termina con código 2.)
 """
 
@@ -20,6 +36,7 @@ import argparse
 import asyncio
 import functools
 import http.server
+import os
 import socketserver
 import sys
 import threading
@@ -32,6 +49,25 @@ except ImportError:  # pragma: no cover - depende del entorno
 
 GAME_W = 560
 GAME_H = 780
+
+# Carpetas y ficheros de la prueba E2E visual.
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REF_DIR = os.path.join(ROOT, "screenshots", "web")
+
+# Capturas E2E: (nombre, cómo llegar a ese estado).
+SHOTS = [
+    "web-menu-es.png",
+    "web-playing.png",
+    "web-result-es.png",
+    "web-result-en.png",
+    "web-help.png",
+    "web-stats.png",
+    "web-replay.png",
+]
+
+# Tolerancia de la comparación visual (imagen reducida a la mitad, en gris).
+MAX_MEAN_DIFF = 3.5   # diferencia media permitida (0..255)
+MAX_BAD_FRAC = 0.004  # fracción de píxeles que pueden pasarse de 32/255
 
 
 class _Handler(http.server.SimpleHTTPRequestHandler):
@@ -50,17 +86,55 @@ def serve(directory: str, port: int = 0):
     return f"http://127.0.0.1:{httpd.server_address[1]}/index.html", httpd
 
 
-async def run(url: str, captures: str | None) -> int:
+def compare_images(ref_path: str, got_path: str):
+    """Compara dos capturas. Devuelve (diferencia media, fracción de píxeles
+    que se pasan del umbral)."""
+    from PIL import Image, ImageChops
+
+    a = Image.open(ref_path).convert("L").resize((GAME_W // 2, GAME_H // 2))
+    b = Image.open(got_path).convert("L").resize((GAME_W // 2, GAME_H // 2))
+    diff = ImageChops.difference(a, b)
+    hist = diff.histogram()
+    total = sum(hist) or 1
+    mean = sum(i * c for i, c in enumerate(hist)) / total
+    bad = sum(hist[33:]) / total
+    return mean, bad
+
+
+async def canvas_point(page, lx: float, ly: float):
+    """Convierte coordenadas lógicas del juego (560x780) en coordenadas de la
+    página (el canvas puede estar escalado)."""
+    box = await page.locator("#canvas").bounding_box()
+    sx = box["width"] / GAME_W
+    sy = box["height"] / GAME_H
+    return box["x"] + lx * sx, box["y"] + ly * sy
+
+
+async def click_logical(page, lx: float, ly: float):
+    x, y = await canvas_point(page, lx, ly)
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.up()
+
+
+async def shot(page, out_dir: str, name: str):
+    path = os.path.join(out_dir, name)
+    await page.screenshot(path=path)
+    return path
+
+
+async def run(url: str, captures: str | None, compare: str | None, update: bool) -> int:
     """Recorre la página en Chromium y devuelve 0 si todo cuadra."""
     checks = 0
     errors = []
+    e2e_url = url + "?e2e=1"  # reloj de animación congelado: capturas deterministas
     async with async_playwright() as pw:
         browser = await pw.chromium.launch(args=["--use-gl=swiftshader", "--enable-unsafe-swiftshader"])
         page = await browser.new_page(viewport={"width": 700, "height": 900})
         page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
         page.on("console", lambda m: errors.append(f"console: {m.text}") if m.type == "error" and "audio" not in m.text.lower() else None)
 
-        await page.goto(url, wait_until="load")
+        await page.goto(e2e_url, wait_until="load")
         await page.wait_for_timeout(4000)
 
         info = await page.evaluate(
@@ -111,6 +185,12 @@ async def run(url: str, captures: str | None) -> int:
         await page.keyboard.press("Enter")
         await page.wait_for_timeout(900)
 
+        # Una jugada al centro y la respuesta de la IA: captura de «partida».
+        await page.keyboard.press("5")
+        await page.wait_for_timeout(1200)
+        if captures:
+            await page.screenshot(path=f"{captures}/web-playing.png")
+
         # Nueve jugadas de teclado (1..9): la partida termina y queda en historial.
         for digit in "123456789":
             await page.keyboard.press(digit)
@@ -121,6 +201,10 @@ async def run(url: str, captures: str | None) -> int:
 
         hist = await page.evaluate("() => localStorage.getItem('ttt_history')")
         assert hist and len(hist.strip().splitlines()) >= 1, f"historial vacío en localStorage: {hist!r}"
+        checks += 1
+        # La partida guardada lleva jugadas (formato extendido) para poder
+        # repetirla.
+        assert " m=" in hist, f"la entrada del historial no guarda jugadas: {hist!r}"
         checks += 1
 
         # «L» cambia el idioma en caliente y el HTML acompaña al canvas.
@@ -135,27 +219,137 @@ async def run(url: str, captures: str | None) -> int:
         if captures:
             await page.screenshot(path=f"{captures}/web-result-en.png")
 
+        # «V» repite la partida recién terminada; ESC vuelve al resultado.
+        await page.keyboard.press("v")
+        await page.wait_for_timeout(700)
+        await page.keyboard.press("ArrowRight")
+        await page.wait_for_timeout(300)
+        await page.keyboard.press("Escape")
+        await page.wait_for_timeout(500)
+
+        # Al menú (ESC) y a CÓMO JUGAR con «H»; ESC vuelve.
+        await page.keyboard.press("Escape")
+        await page.wait_for_timeout(600)
+        await page.keyboard.press("h")
+        await page.wait_for_timeout(700)
+        if captures:
+            await page.screenshot(path=f"{captures}/web-help.png")
+        await page.keyboard.press("Escape")
+        await page.wait_for_timeout(600)
+
+        # Estadísticas con un clic en el botón inferior derecho (403, 651) y
+        # repetición con un clic en la primera fila de últimas partidas.
+        await click_logical(page, 403, 651)
+        await page.wait_for_timeout(800)
+        if captures:
+            await page.screenshot(path=f"{captures}/web-stats.png")
+        await click_logical(page, 280, 527)
+        await page.wait_for_timeout(800)
+        await page.keyboard.press("ArrowRight")
+        await page.keyboard.press("ArrowRight")
+        await page.keyboard.press("ArrowRight")
+        await page.wait_for_timeout(600)
+        if captures:
+            await page.screenshot(path=f"{captures}/web-replay.png")
+        await page.keyboard.press("Escape")
+        await page.wait_for_timeout(400)
+        await page.keyboard.press("Escape")
+        await page.wait_for_timeout(600)
+
+        # Reto diario: tecla «D» en el menú. Se juega hasta llenar el tablero
+        # (1-9 dos veces: cada celda libre acaba jugada) y la entrada del
+        # historial tiene que llevar la marca de diario.
+        await page.keyboard.press("d")
+        await page.wait_for_timeout(900)
+        for _ in range(2):
+            for digit in "123456789":
+                await page.keyboard.press(digit)
+                await page.wait_for_timeout(650)
+        await page.wait_for_timeout(1500)
+        hist = await page.evaluate("() => localStorage.getItem('ttt_history')")
+        assert hist, "sin historial tras el reto diario"
+        lines = [ln for ln in hist.strip().splitlines() if ln.strip()]
+        assert any(" d" in ln for ln in lines), f"ninguna entrada marcada como reto diario: {lines[-1]!r}"
+        checks += 1
+
         await browser.close()
 
     if errors:
         print("Errores de consola:", *errors[:10], sep="\n  ")
     assert not errors, "la consola del navegador reportó errores"
     checks += 1
-    print(f"WEB OK: {checks} comprobaciones (canvas, PWA, partida, historial, idioma, consola)")
+
+    # --- E2E visual: comparar las capturas contra las de referencia -----------
+    out_dir = captures
+    assert out_dir, "sin carpeta de capturas no se puede comparar"
+    if update:
+        print(f"Referencias guardadas en {out_dir}")
+        return 0
+
+    if compare:
+        print(f"Comparación visual contra {compare}:")
+        worst = 0.0
+        changed = []
+        for name in SHOTS:
+            ref = os.path.join(compare, name)
+            got = os.path.join(out_dir, name)
+            if not os.path.exists(ref):
+                print(f"  Falta la referencia {ref}")
+                return 1
+            if not os.path.exists(got):
+                print(f"  Falta la captura {got}")
+                return 1
+            mean, bad = compare_images(ref, got)
+            worst = max(worst, mean)
+            ok = mean <= MAX_MEAN_DIFF and bad <= MAX_BAD_FRAC
+            flag = "OK" if ok else "DISTINTA"
+            print(f"  {name:22s} dif={mean:5.2f}  píxeles>32: {bad*100:5.2f}%  {flag}")
+            if not ok:
+                changed.append(name)
+                print(f"    la captura nueva está en {got}")
+        assert not changed, (
+            f"la interfaz cambió en {', '.join(changed)} (diferencia media {worst:.2f}). "
+            "Si el cambio es intencionado, regenera las referencias: "
+            "python3 tools/web_smoke.py --update-screenshots"
+        )
+        checks += 1
+
+    print(f"WEB OK: {checks} comprobaciones (canvas, PWA, partida, diario, repetición, "
+          f"historial, idioma, consola)")
     return 0
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Prueba de humo del build web (WebAssembly)")
+    parser = argparse.ArgumentParser(description="Prueba de humo y E2E visual del build web (WebAssembly)")
     parser.add_argument("--web-dir", default="build/web", help="carpeta con index.html + index.js + index.wasm")
     parser.add_argument("--screenshots", default=None, help="carpeta donde guardar capturas (opcional)")
+    parser.add_argument("--compare", default=None,
+                        help="carpeta con las capturas de referencia (por defecto screenshots/web)")
+    parser.add_argument("--update-screenshots", action="store_true",
+                        help="(re)genera las referencias en --screenshots o screenshots/web y no compara")
     args = parser.parse_args()
 
+    import tempfile
+
     url, httpd = serve(args.web_dir)
+    tmp_dir = None
     try:
-        return asyncio.run(run(url, args.screenshots))
+        if args.update_screenshots:
+            out = args.screenshots or REF_DIR
+            os.makedirs(out, exist_ok=True)
+            return asyncio.run(run(url, out, None, True))
+        # En modo comparación las capturas van a una carpeta temporal (salvo
+        # que se pida --screenshots para guardarlas a la vista).
+        out = args.screenshots
+        if out is None:
+            tmp_dir = tempfile.mkdtemp(prefix="ttt-e2e-")
+            out = tmp_dir
+        return asyncio.run(run(url, out, args.compare or REF_DIR, False))
     finally:
         httpd.shutdown()
+        if tmp_dir:
+            import shutil
+            shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
 if __name__ == "__main__":

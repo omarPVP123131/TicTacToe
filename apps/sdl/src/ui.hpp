@@ -115,7 +115,7 @@ struct Settings {
 };
 
 // --- Pantallas ----------------------------------------------------------------
-enum class Screen { Menu, Playing, Result, Stats, Settings, Replay };
+enum class Screen { Menu, Playing, Result, Stats, Settings, Replay, Help };
 
 // --- Tablero N×N: geometría calculada ------------------------------------------
 inline constexpr int kBoardArea = 440;
@@ -183,6 +183,8 @@ inline constexpr int kHoverSpectator = -105;   // IA vs IA (espectador)
 inline constexpr int kHoverSound = -110;
 inline constexpr int kHoverGear = -111;
 inline constexpr int kHoverLanguage = -114;   // botón de idioma (ES/EN)
+inline constexpr int kHoverPause = -115;      // pausa en partida
+inline constexpr int kHoverHelp = -106;       // botón «?» del menú (cómo jugar)
 inline constexpr int kHoverSettings = -112;
 inline constexpr int kHoverStats = -113;
 inline constexpr int kHoverNew = -120;
@@ -193,6 +195,7 @@ inline constexpr int kHoverMenuResult = -131;
 inline constexpr int kHoverStatsResult = -132;
 inline constexpr int kHoverStatsBack = -140;
 inline constexpr int kHoverSettingsBack = -141;
+inline constexpr int kHoverHelpBack = -142;
 inline constexpr int kHoverQuickLevel = -150;   // +0..2
 inline constexpr int kHoverQuickTheme = -160;   // +0..2
 inline constexpr int kHoverQuickBoard = -170;   // +0..3
@@ -216,6 +219,7 @@ struct UiState {
     bool low_perf = false;
     Screen screen = Screen::Menu;
     Screen previous = Screen::Menu;  // de dónde venimos (para volver de stats/ajustes)
+    Screen previous_before_replay = Screen::Menu;  // overlay que había debajo de la repetición
     int hover = kHoverNone;
 
     int score_x = 0;
@@ -226,6 +230,11 @@ struct UiState {
     bool machine_thinking = false;
 
     // --- Netplay ---
+    bool paused = false;         // partida en pausa (revierte ESC, P o el botón)
+    bool reduced_motion = false; // prefers-reduced-motion: sin animaciones decorativas
+    bool anim_frozen = false;    // reloj de animación congelado (capturas E2E)
+    Uint32 anim_freeze_ms = 0;
+
     bool spectator = false;      // IA vs IA: las dos fichas las mueve la máquina
     bool daily = false;          // partida del reto diario
     std::string daily_date;      // fecha del reto ("2026-12-30")
@@ -294,9 +303,15 @@ inline double ease_out_back(double t) {
     return 1.0 + c3 * std::pow(t - 1.0, 3) + c1 * std::pow(t - 1.0, 2);
 }
 
+// ¿Hay animaciones decorativas activas? Se apagan con el ajuste de animaciones
+// o cuando el sistema pide movimiento reducido (prefers-reduced-motion).
+inline bool motion_ok(const UiState& ui) {
+    return ui.settings.animations && !ui.reduced_motion;
+}
+
 // Escala de la ficha recién colocada (con rebote).
 inline double appear_scale(const UiState& ui) {
-    if (!ui.settings.animations) return 1.0;
+    if (!motion_ok(ui)) return 1.0;
     if (ui.last_move_cell < 0) return 1.0;
     const Uint32 elapsed = ui.anim_now - ui.last_move_time;
     if (elapsed >= kAppearMs) return 1.0;
@@ -306,7 +321,7 @@ inline double appear_scale(const UiState& ui) {
 
 // Desplazamiento del shake al ganar: seno decreciente.
 inline double shake_offset_y(const UiState& ui) {
-    if (!ui.settings.animations) return 0.0;
+    if (!motion_ok(ui)) return 0.0;
     if (ui.win_time < 0) return 0.0;
     const Uint32 elapsed = ui.anim_now - static_cast<Uint32>(ui.win_time);
     if (elapsed >= kShakeMs) return 0.0;
@@ -317,7 +332,7 @@ inline double shake_offset_y(const UiState& ui) {
 
 // Alfa del fundido de entrada de pantalla (0 = pantalla aún no visible).
 inline double screen_fade(const UiState& ui) {
-    if (!ui.settings.animations) return 1.0;
+    if (!motion_ok(ui)) return 1.0;
     const Uint32 elapsed = ui.anim_now - ui.screen_time;
     if (elapsed >= kFadeMs) return 1.0;
     return static_cast<double>(elapsed) / static_cast<double>(kFadeMs);
@@ -326,7 +341,7 @@ inline double screen_fade(const UiState& ui) {
 // ¿El botón `id` está siendo pulsado ahora mismo?
 inline bool is_pressed(const UiState& ui, int id) {
     if (ui.press_id != id) return false;
-    if (!ui.settings.animations) return false;
+    if (!motion_ok(ui)) return false;
     return ui.anim_now - ui.press_time < kPressMs;
 }
 
@@ -369,6 +384,7 @@ inline SDL_Rect menu_bottom_rect(int i) { return {i == 0 ? 40 : 286, 626, 234, 5
 
 // --- Geometría de la pantalla PARTIDA -------------------------------------------
 inline SDL_Rect playing_icon_rect(int i) { return {424 + i * 52, 24, 44, 44}; }
+inline SDL_Rect playing_pause_rect() { return {320, 24, 44, 44}; }
 inline SDL_Rect language_icon_rect() { return {372, 24, 44, 44}; }
 inline constexpr int kPlayingTitleX = 40;
 inline constexpr int kPlayingTitleY = 34;
@@ -415,6 +431,20 @@ inline SDL_Rect replay_button_rect(int i) {
 }
 inline constexpr int kReplayHintY = 752;
 
+// --- Geometría de CÓMO JUGAR ------------------------------------------------------
+inline SDL_Rect help_icon_rect() { return {40, 24, 44, 44}; }
+inline constexpr int kHelpCardX = 40;
+inline constexpr int kHelpCardW = 480;
+inline constexpr int kHelpCardY0 = 108;
+inline constexpr int kHelpCardH = 112;
+inline constexpr int kHelpCardGap = 14;
+inline constexpr int kHelpCards = 4;
+inline SDL_Rect help_card_rect(int i) {
+    return {kHelpCardX, kHelpCardY0 + i * (kHelpCardH + kHelpCardGap), kHelpCardW, kHelpCardH};
+}
+inline SDL_Rect help_back_rect() { return {160, 616, 240, 52}; }
+inline constexpr int kHelpHintY = 692;
+
 // --- Geometría de CONFIGURACIÓN ---------------------------------------------------
 inline constexpr int kSettingsRowY0 = 122;
 inline constexpr int kSettingsRowH = 56;
@@ -447,6 +477,7 @@ inline int hover_id_at(Screen screen, int n, int x, int y) {
                     }
                 }
             }
+            if (in(help_icon_rect())) return kHoverHelp;
             if (in({372, 24, 44, 44})) return kHoverLanguage;
             if (in({424, 24, 44, 44})) return kHoverSound;
             if (in({476, 24, 44, 44})) return kHoverGear;
@@ -466,6 +497,7 @@ inline int hover_id_at(Screen screen, int n, int x, int y) {
             const int cell = cell_at_point(n, x, y);
             if (cell >= 0) return cell;
             if (in(language_icon_rect())) return kHoverLanguage;
+            if (in(playing_pause_rect())) return kHoverPause;
             if (in(playing_icon_rect(0))) return kHoverSound;
             if (in(playing_icon_rect(1))) return kHoverGear;
             for (int i = 0; i < 3; ++i) {
@@ -498,6 +530,10 @@ inline int hover_id_at(Screen screen, int n, int x, int y) {
                                      : (i == 2 ? kHoverReplayNext : kHoverReplayExit));
                 }
             }
+            return kHoverNone;
+        }
+        case Screen::Help: {
+            if (in(help_back_rect())) return kHoverHelpBack;
             return kHoverNone;
         }
         case Screen::Settings: {

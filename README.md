@@ -24,6 +24,7 @@ misma partida en cualquier máquina.
 | ![Estadísticas](screenshots/stats.png) | ![Configuración](screenshots/settings.png) |
 | ![Online LAN](screenshots/online.png) | ![5×5 con K=5](screenshots/playing_5x5.png) |
 | ![Menú en inglés](screenshots/menu_en.png) | ![Configuración en inglés](screenshots/settings_en.png) |
+| ![Repetición](screenshots/replay.png) | ![Cómo jugar](screenshots/help.png) |
 
 Ventana 16:9 (letterbox, escena 560×780 escalada sin deformar):
 
@@ -60,6 +61,19 @@ Ventana 16:9 (letterbox, escena 560×780 escalada sin deformar):
   viñeta, y el destello que recorre la línea ganadora — dibujados en lotes con
   `SDL_RenderGeometry`.
 - **Deshacer** jugada: botón `DESHACER` o tecla `Z` (usa `game::Session::undo()`).
+- **Pausa**: tecla `P`, botón de pausa de la barra superior o `ESC` (que
+  reanuda en vez de salir). Mientras está en pausa no se puede jugar y la
+  máquina no mueve.
+- **Cómo jugar**: pantalla con reglas, modos, atajos y notas de la versión web;
+  se abre con el botón `?` del menú o con `H` (o `F1`).
+- **Atajos de teclado**: `1-9` y flechas + `Enter` (jugar), `Z` deshacer, `N`
+  nueva, `P` pausa, `V` repetición, `R` revancha, `L` idioma, `T` tema, `D` reto
+  diario, `A` IA vs IA, `H` ayuda, `ESC` menú.
+- **Accesibilidad y movimiento reducido**: la interfaz respeta
+  `prefers-reduced-motion` del sistema (se apagan barridos, confeti, rebotes y
+  el vaivén del fondo; los cambios de estado siguen siendo instantáneos) y
+  vibra en móvil al colocar una ficha y al ganar (solo en dispositivos
+  táctiles y con el sonido activado).
 - **Historial y estadísticas** por nivel en `historial.txt` (librería `stats`),
   con pantalla `ESTADISTICAS`.
 - **Reto diario**: cada día hay un único reto, **el mismo para todo el mundo**:
@@ -296,7 +310,14 @@ los dos idiomas) y `flujo` (el controlador completo: partida contra la IA,
 deshacer, revancha, estadísticas, configuración ida y vuelta, idioma, ratón/teclado
 y geometría de ventana; solo si hay SDL2).
 
-La cobertura se mide con `python3 tools/cobertura.py build` (gcov, sin lcov).
+En total son **2 861 comprobaciones**. La cobertura se mide con
+`python3 tools/cobertura.py build` (gcov, sin lcov).
+
+La versión web añade su propia prueba en Chromium headless
+(`tools/web_smoke.py`): PWA (manifest y service worker), una partida completa,
+el reto diario, la repetición y el cambio de idioma; y una **prueba E2E visual**
+que compara 7 capturas deterministas (`?e2e=1` congela el reloj de animación)
+contra `screenshots/web/` (ver [E2E visual](#e2e-visual)).
 
 ## CI
 
@@ -373,9 +394,30 @@ emmake cmake --build build/web -j4
 # → build/web/index.html + index.js + index.wasm (se abre index.html y se juega)
 
 # Comprobación automática en Chromium headless (opcional):
-#   pip install playwright && python3 -m playwright install chromium
+#   pip install playwright pillow && python3 -m playwright install chromium
 python3 tools/web_smoke.py --web-dir build/web
 ```
+
+### E2E visual
+
+La prueba web no solo comprueba que el juego funciona: también **compara
+capturas** contra las de referencia de [`screenshots/web/`](screenshots/web).
+La página se abre con `?e2e=1`, y con eso el juego congela su reloj de
+animación (`ui.anim_frozen`): el dibujo deja de depender del instante, así que
+las 7 capturas (menú, partida, resultado, resultado en inglés, ayuda,
+estadísticas y repetición) salen **idénticas en cualquier máquina**. La
+comparación se hace en gris y a media resolución con un umbral de tolerancia
+(ruido de antialiasing); si la interfaz cambia a propósito, las referencias se
+regeneran con `--update-screenshots`.
+
+```bash
+python3 tools/web_smoke.py --web-dir build/web --compare screenshots/web   # en CI
+python3 tools/web_smoke.py --web-dir build/web --update-screenshots       # tras cambiar la interfaz
+```
+
+Las capturas de escritorio (`screenshots/*.png`, las del README) se regeneran
+con `python3 tools/capturas.py`, que llama al frontend SDL en modo headless
+(`--captura`) con datos de ejemplo fijos.
 
 La prueba de humo juega una partida entera con el teclado, comprueba que el
 historial llega a `localStorage` y que la tecla `L` cambia el idioma del canvas y
@@ -384,9 +426,9 @@ publicar en Pages.
 
 ## Changelog
 
-Ver [`CHANGELOG.md`](CHANGELOG.md): todo lo que cambió hasta la v2.3.0 (9
+Ver [`CHANGELOG.md`](CHANGELOG.md): todo lo que cambió hasta la v2.4.0 (9
 librerías, 3 frontends, netplay fiable, ventana redimensionable, selector de
-idioma, web verificada y CI completo).
+idioma, PWA instalable, reto diario, repetición, web verificada y CI completo).
 
 ## Inspiración
 

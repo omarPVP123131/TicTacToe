@@ -622,6 +622,15 @@ void icon(Canvas& cv, Icon id, float cx, float cy, float size, SDL_Color c, floa
             cv.circle(cx, cy + half * 0.26f, half * 0.2f, c);
             break;
         }
+        case Icon::Help: {
+            // Signo de interrogación dentro de un aro.
+            cv.ring(cx, cy, half * 0.86f, lw * 0.85f, c);
+            const float hook[10] = {-0.2f, -0.32f, 0.16f, -0.36f, 0.24f, -0.08f,
+                                    0.0f, 0.06f,  0.0f, 0.24f};
+            icon_line(cv, hook, 5, cx, cy, half, lw, c);
+            icon_dot(cv, 0.0f, 0.46f, cx, cy, half, lw * 1.1f, c);
+            break;
+        }
         case Icon::Eye: {
             // Ojo: contorno de almendra y pupila.
             const float eye[8] = {-0.82f, 0.0f, -0.36f, -0.5f, 0.36f, -0.5f,

@@ -63,7 +63,9 @@ void draw_background(Canvas& cv, const ui::UiState& ui, const Palette& p) {
 
     if (ui.settings.background) {
         // Halos grandes que flotan lentamente (senos: determinista, sin rng).
-        const float t = static_cast<float>(ui.anim_now) / 1000.0f;
+        // Con el movimiento reducido (o las animaciones apagadas) el fondo
+        // se queda quieto: no hay nada que se mueva en pantalla.
+        const float t = motion_ok(ui) ? static_cast<float>(ui.anim_now) / 1000.0f : 0.0f;
         const float ax = 130.0f + 46.0f * std::sin(t * 0.35f);
         const float ay = 190.0f + 34.0f * std::cos(t * 0.28f);
         cv.soft_circle(ax, ay, 230.0f, p.blob_a, 52);
@@ -75,7 +77,7 @@ void draw_background(Canvas& cv, const ui::UiState& ui, const Palette& p) {
         cv.soft_circle(cx, cy, 210.0f, p.blob_c, 30);
 
         // Dos órbitas punteadas que giran despacio detrás de todo (muy tenues).
-        if (ui.settings.animations) {
+        if (motion_ok(ui)) {
             for (int i = 0; i < 4; ++i) {
                 const float a0 = t * 0.16f + i * (2.0f * kPi / 4.0f);
                 cv.arc(ui::kScreenWidth * 0.5f, 400.0f, 300.0f, 2.0f, a0, a0 + 0.9f,
@@ -99,7 +101,7 @@ void draw_background(Canvas& cv, const ui::UiState& ui, const Palette& p) {
         }
 
         // Estrellas de cuatro puntas que titilan (destellos vectoriales).
-        if (ui.settings.animations) {
+        if (motion_ok(ui)) {
             for (int i = 0; i < 9; ++i) {
                 const float seed = static_cast<float>(i) * 5.71f + 0.4f;
                 const float px = std::fmod(seed * 89.0f + 31.0f, 540.0f) + 10.0f;
@@ -123,7 +125,7 @@ void draw_background(Canvas& cv, const ui::UiState& ui, const Palette& p) {
 // Va de izquierda a derecha en bucle y se apaga al llegar a los extremos.
 void draw_edge_sheen(Canvas& cv, float x, float y, float w, float radius, const ui::UiState& ui,
                      SDL_Color color, float phase) {
-    if (!ui.settings.animations) return;
+    if (!motion_ok(ui)) return;
     const float t = std::fmod(static_cast<float>(ui.anim_now) / 2800.0f + phase, 1.0f);
     const float fade = std::sin(kPi * clamp01(t));
     if (fade <= 0.02f) return;
@@ -353,7 +355,7 @@ void draw_board(Canvas& cv, const game::Session& game, const ui::UiState& ui, co
 
     // Aparición escalonada de las celdas al entrar a la partida (solo en la
     // pantalla de juego: en el resultado el tablero ya está "asentado").
-    const bool staggered = ui.screen == ui::Screen::Playing && ui.settings.animations;
+    const bool staggered = ui.screen == ui::Screen::Playing && motion_ok(ui);
     const double since_screen = static_cast<double>(ui.anim_now - ui.screen_time);
 
     for (int i = 0; i < board.cell_count(); ++i) {
@@ -419,7 +421,7 @@ void draw_board(Canvas& cv, const game::Session& game, const ui::UiState& ui, co
             else draw_o(cv, cx, cy, rr, top, bottom, width);
 
             // Onda expansiva en la ficha recién colocada.
-            if (is_last && ui.settings.animations) {
+            if (is_last && motion_ok(ui)) {
                 const Uint32 elapsed = ui.anim_now - ui.last_move_time;
                 if (elapsed < 420) {
                     const double t = static_cast<double>(elapsed) / 420.0;
@@ -463,7 +465,7 @@ void draw_board(Canvas& cv, const game::Session& game, const ui::UiState& ui, co
                    ui::with_alpha(p.highlight, static_cast<Uint8>(210 * win_pulse)));
         cv.capsule(x0, y0, x1, y1, width * 0.42f, ui::with_alpha(SDL_Color{255, 255, 255, 255}, 150));
         // Destello que recorre la línea ganadora de punta a punta.
-        if (ui.settings.animations) {
+        if (motion_ok(ui)) {
             const float t = std::fmod(static_cast<float>(ui.anim_now) / 900.0f, 1.0f);
             const float sx = x0 + (x1 - x0) * t;
             const float sy = y0 + (y1 - y0) * t;
@@ -567,7 +569,7 @@ void draw_menu_logo(Canvas& cv, const ui::UiState& ui, const Palette& p) {
                    static_cast<Uint8>(38 + 26 * pulse));
 
     // Órbita punteada que gira despacio alrededor del logotipo.
-    if (ui.settings.animations) {
+    if (motion_ok(ui)) {
         const float rr = ls * 0.74f;
         for (int i = 0; i < 3; ++i) {
             const float a0 = t * 0.9f + i * (2.0f * kPi / 3.0f);
@@ -592,11 +594,11 @@ void draw_menu(Canvas& cv, const ui::UiState& ui, const Palette& p) {
 
     // Título con degradado y sombra, con un leve vaivén.
     const float t = static_cast<float>(ui.anim_now) / 1000.0f;
-    const float bob = ui.settings.animations ? 1.6f * std::sin(t * 1.5f) : 0.0f;
+    const float bob = motion_ok(ui) ? 1.6f * std::sin(t * 1.5f) : 0.0f;
     const float title_y = static_cast<float>(ui::kMenuTitleY) + bob;
     const float cx = static_cast<float>(ui::kScreenWidth) * 0.5f;
     // Destellos a los lados del título.
-    if (ui.settings.animations) {
+    if (motion_ok(ui)) {
         for (int i = 0; i < 2; ++i) {
             const float side = (i == 0) ? -1.0f : 1.0f;
             const float tw = wave(ui.anim_now, 1300.0f, i * 0.5f);
@@ -702,6 +704,10 @@ void draw_menu(Canvas& cv, const ui::UiState& ui, const Palette& p) {
         }
     }
 
+    // Icono «?» arriba a la izquierda: cómo jugar.
+    draw_icon_button(cv, ui::help_icon_rect(), Icon::Help, ui, ui.hover == ui::kHoverHelp,
+                     ui::is_pressed(ui, ui::kHoverHelp), false, p);
+
     // Iconos de la esquina superior derecha: idioma, sonido y ajustes.
     draw_language_button(cv, ui, p);
     draw_icon_button(cv, {424, 24, 44, 44}, ui.settings.sound ? Icon::SoundOn : Icon::SoundOff, ui,
@@ -735,6 +741,8 @@ void draw_playing(Canvas& cv, const game::Session& game, const ui::UiState& ui, 
     cv.text(i18n::t("app.title"), static_cast<float>(ui::kPlayingTitleX),
             static_cast<float>(ui::kPlayingTitleY), 17.0f, p.text_dim, gfx::kLeft, 1.0f);
     draw_language_button(cv, ui, p);
+    draw_icon_button(cv, ui::playing_pause_rect(), ui.paused ? Icon::Play : Icon::Pause, ui,
+                     ui.hover == ui::kHoverPause, ui::is_pressed(ui, ui::kHoverPause), false, p);
     draw_icon_button(cv, ui::playing_icon_rect(0), ui.settings.sound ? Icon::SoundOn : Icon::SoundOff,
                      ui, ui.hover == ui::kHoverSound, ui::is_pressed(ui, ui::kHoverSound), false, p);
     draw_icon_button(cv, ui::playing_icon_rect(1), Icon::Settings, ui, ui.hover == ui::kHoverGear,
@@ -802,11 +810,37 @@ void draw_playing(Canvas& cv, const game::Session& game, const ui::UiState& ui, 
     if (ui.online) hint = i18n::t("playing.hint_online");
     cv.text(hint, ui::kScreenWidth * 0.5f, static_cast<float>(ui::kPlayingHintY), 8.5f,
             ui::with_alpha(p.text_dim, 170), gfx::kCenter, 0.7f);
+
+    // Pausa: velo oscuro y tarjeta con el aviso. Mientras está en pausa no se
+    // puede jugar ni la máquina mueve; P o ESC (o el botón) continúan.
+    if (ui.paused) {
+        cv.quad(0.0f, 0.0f, static_cast<float>(ui::kScreenWidth),
+                static_cast<float>(ui::kScreenHeight), ui::with_alpha(p.bg_top, 180));
+        const SDL_Rect card{70, 296, 420, 180};
+        const float cx = static_cast<float>(card.x);
+        const float cy = static_cast<float>(card.y);
+        const float cw = static_cast<float>(card.w);
+        const float ch = static_cast<float>(card.h);
+        const float mid = ui::kScreenWidth * 0.5f;
+        cv.glow_round_rect(cx, cy, cw, ch, 26.0f, 14.0f, p.accent, 70);
+        cv.soft_shadow(cx, cy, cw, ch, 26.0f, 14.0f, 120);
+        cv.round_rect(cx, cy, cw, ch, 26.0f, ui::with_alpha(p.card, 246));
+        cv.round_rect_ring(cx, cy, cw, ch, 26.0f, 1.5f,
+                           ui::with_alpha(ui::mix(p.border, p.accent, 0.4f), 235));
+        draw_edge_sheen(cv, cx, cy, cw, 26.0f, ui, p.accent2, 0.3f);
+        gfx::icon(cv, Icon::Pause, mid, cy + 46.0f, 36.0f, p.accent, 3.4f);
+        cv.text_shadow(i18n::t("playing.paused"), mid, cy + 92.0f, 26.0f, p.accent,
+                       gfx::kCenter, 1.8f, 2.4f, 70);
+        cv.text_gradient(i18n::t("playing.paused"), mid, cy + 92.0f, 26.0f,
+                         ui::lighten(p.accent, 0.18f), p.accent2, gfx::kCenter);
+        cv.text(i18n::t("playing.paused_hint"), mid, cy + 138.0f, 10.5f, p.text_dim,
+                gfx::kCenter, 1.2f);
+    }
 }
 
 // --- Pantalla: RESULTADO ------------------------------------------------------------------
 void draw_confetti(Canvas& cv, const ui::UiState& ui, const Palette& p) {
-    if (!ui.settings.animations || ui.win_time < 0) return;
+    if (!motion_ok(ui) || ui.win_time < 0) return;
     const Uint32 elapsed = ui.anim_now - static_cast<Uint32>(ui.win_time);
     if (elapsed > 1800) return;
     const float t = static_cast<float>(elapsed) / 1000.0f;
@@ -853,7 +887,7 @@ void draw_result(Canvas& cv, const game::Session& game, const ui::UiState& ui, c
     const float ch = static_cast<float>(card.h);
     // La barra de acento crece desde el centro al entrar (animación de entrada).
     const double since = static_cast<double>(ui.anim_now - ui.screen_time);
-    const double bar_t = ui.settings.animations ? ui::ease_out(since / 320.0) : 1.0;
+    const double bar_t = motion_ok(ui) ? ui::ease_out(since / 320.0) : 1.0;
     cv.glow_round_rect(cx, cy, cw, ch, 28.0f, 18.0f, p.accent,
                        static_cast<Uint8>(34 + 18 * wave(ui.anim_now, 2400.0f)));
     cv.soft_shadow(cx, cy, cw, ch, 28.0f, 16.0f, 110);
@@ -909,7 +943,7 @@ void draw_result(Canvas& cv, const game::Session& game, const ui::UiState& ui, c
     cv.text_gradient(big, ui::kScreenWidth * 0.5f, cy + 46.0f, 36.0f, accent_top, accent_bottom,
                      gfx::kCenter);
     // Destellos junto a la frase del resultado.
-    if (ui.settings.animations) {
+    if (motion_ok(ui)) {
         for (int i = 0; i < 2; ++i) {
             const float side = (i == 0) ? -1.0f : 1.0f;
             const float tw = wave(ui.anim_now, 1100.0f, i * 0.5f);
@@ -1003,7 +1037,7 @@ void draw_stats(Canvas& cv, const ui::UiState& ui, const Palette& p) {
             if (frac > 0.02f) {
                 cv.gradient_rect(x, bar_y, std::max(9.0f, w * frac), bar_h, p.accent, p.accent2);
                 // Brillo que recorre la barra de victorias.
-                if (ui.settings.animations) {
+                if (motion_ok(ui)) {
                     const float t = std::fmod(static_cast<float>(ui.anim_now) / 2200.0f + i * 0.3f, 1.0f);
                     const float bx = x + std::max(9.0f, w * frac) * t;
                     cv.soft_circle(bx, bar_y + bar_h * 0.5f, 9.0f, SDL_Color{255, 255, 255, 255},
@@ -1246,6 +1280,56 @@ void draw_replay(Canvas& cv, const game::Session& session, const ui::UiState& ui
             gfx::kCenter, 0.7f);
 }
 
+// --- Pantalla: CÓMO JUGAR -----------------------------------------------------------
+// Cuatro tarjetas: reglas, modos, atajos y notas de la versión web. Todo el
+// texto sale de i18n, así que cambia de idioma en caliente como el resto.
+void draw_help(Canvas& cv, const ui::UiState& ui, const Palette& p) {
+    cv.text_shadow(i18n::t("help.title"), ui::kScreenWidth * 0.5f, 44.0f, 30.0f, p.accent,
+                   gfx::kCenter, 2.0f, 3.0f, 80);
+    cv.text_gradient(i18n::t("help.title"), ui::kScreenWidth * 0.5f, 44.0f, 30.0f,
+                     ui::lighten(p.accent, 0.15f), p.accent2, gfx::kCenter);
+    cv.text(i18n::t("help.subtitle"), ui::kScreenWidth * 0.5f, 86.0f, 10.5f, p.text_dim,
+            gfx::kCenter, 1.4f);
+
+    struct Section {
+        const char* title;
+        const char* lines[3];
+    };
+    const Section sections[ui::kHelpCards] = {
+        {i18n::t("help.rules"),
+         {i18n::t("help.r1"), i18n::t("help.r2"), i18n::t("help.r3")}},
+        {i18n::t("help.modes"),
+         {i18n::t("help.m1"), i18n::t("help.m2"), i18n::t("help.m3")}},
+        {i18n::t("help.keys"),
+         {i18n::t("help.k1"), i18n::t("help.k2"), i18n::t("help.k3")}},
+        {i18n::t("help.web"),
+         {i18n::t("help.p1"), i18n::t("help.p2"), i18n::t("help.p3")}},
+    };
+    for (int i = 0; i < ui::kHelpCards; ++i) {
+        const SDL_Rect r = ui::help_card_rect(i);
+        const float x = static_cast<float>(r.x);
+        const float y = static_cast<float>(r.y);
+        const float w = static_cast<float>(r.w);
+        const float h = static_cast<float>(r.h);
+        cv.glow_round_rect(x, y, w, h, 20.0f, 10.0f, p.accent, 26);
+        cv.round_rect(x, y, w, h, 20.0f, ui::with_alpha(p.card, 205));
+        cv.round_rect_ring(x, y, w, h, 20.0f, 1.3f, ui::with_alpha(p.border, 200));
+        draw_edge_sheen(cv, x, y, w, 20.0f, ui, p.accent2, 0.15f * static_cast<float>(i));
+        cv.text(sections[i].title, x + 18.0f, y + 10.0f, 10.0f, p.accent, gfx::kLeft, 1.4f);
+        for (int l = 0; l < 3; ++l) {
+            cv.text(sections[i].lines[l], x + 18.0f, y + 34.0f + static_cast<float>(l) * 21.0f,
+                    10.5f, p.text, gfx::kLeft, 0.4f);
+        }
+    }
+
+    draw_button(cv, ui::help_back_rect(), i18n::t("help.back"), BtnKind::Primary, ui,
+                ui.hover == ui::kHoverHelpBack, ui::is_pressed(ui, ui::kHoverHelpBack), false,
+                Icon::Back, true, p);
+    cv.text(i18n::t("help.back_hint"), ui::kScreenWidth * 0.5f,
+            static_cast<float>(ui::kHelpHintY), 9.0f, ui::with_alpha(p.text_dim, 190),
+            gfx::kCenter, 0.9f);
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------------
@@ -1282,6 +1366,10 @@ void render(SDL_Renderer* r, const game::Session& game, const ui::UiState& ui,
         case ui::Screen::Replay:
             draw_background(cv, ui, p);
             if (replay) draw_replay(cv, *replay, ui, p);
+            break;
+        case ui::Screen::Help:
+            draw_background(cv, ui, p);
+            draw_help(cv, ui, p);
             break;
     }
 

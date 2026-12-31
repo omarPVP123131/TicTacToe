@@ -185,9 +185,10 @@ divide en capas para que cambiar la interfaz no toque la lógica:
 
 - `src/ui.hpp` — **modelo y geometría** (sin dibujo): paletas de los tres
   temas, `Settings` (configuración gráfica), `Screen` (menú, partida, resultado,
-  estadísticas, configuración), geometría 560×780 (tablero N×N calculado,
-  botones, píldoras) y helpers de animación (`appear_scale`, `shake_offset_y`,
-  `screen_fade`, `is_pressed`).
+  estadísticas, configuración, repetición y ayuda), geometría 560×780 (tablero
+  N×N calculado, botones, píldoras) y helpers de animación (`appear_scale`,
+  `shake_offset_y`, `screen_fade`, `is_pressed`, `motion_ok` para
+  `prefers-reduced-motion` y el reloj congelado de las capturas E2E).
 - `src/font.hpp/.cpp` — **fuente vectorial propia** (trazo simple, rejilla
   4×6 unidades, A–Z, 0–9, puntuación y acentos). No usa SDL_ttf ni `.ttf`:
   se dibuja con los mismos triángulos que el resto (ver `gfx`).
@@ -260,10 +261,17 @@ navegador (no hay sockets UDP) y lo avisa en el menú.
   `web`); respeta `SDL2_DIR` y `JOBS`.
 - `tools/cobertura.py` — cobertura con `gcov` (sin `lcov`): recorre los
   `.gcno`, resuelve las fuentes con la caché de CMake y resume por módulo.
-- `tools/web_smoke.py` — prueba de humo del build web: sirve `build/web` por
-  HTTP, lo abre en Chromium headless (Playwright) y comprueba canvas 560×780,
-  una partida completa con el historial en `localStorage`, el cambio de idioma
-  con `L` y que la consola del navegador no tenga errores.
+- `tools/web_smoke.py` — prueba de humo y E2E visual del build web: sirve
+  `build/web` por HTTP, lo abre en Chromium headless (Playwright) con `?e2e=1`
+  y comprueba canvas 560×780, PWA (manifest y service worker), una partida
+  completa con el historial en `localStorage`, el reto diario, la repetición,
+  el cambio de idioma con `L` y que la consola no tenga errores. Con
+  `--compare screenshots/web` compara además 7 capturas deterministas contra
+  sus referencias (`--update-screenshots` las regenera).
+- `tools/capturas.py` — regenera las capturas de escritorio `screenshots/*.png`
+  con el modo `--captura` del frontend SDL (datos de ejemplo fijos).
+- `tools/make_icons.py` — genera los iconos de la PWA (`apps/web/pwa/`) desde
+  el logotipo del juego (Pillow, determinista).
 - `CMakeLists.txt` raíz — además de reunir librerías y apps, añade
   `install()` (`~/.local/bin` + `~/.local/share/tresenraya`) y `CPack`
   (`cpack --config build/CPackConfig.cmake` → `.zip`/`.tar.gz`).
