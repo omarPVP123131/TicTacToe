@@ -309,13 +309,16 @@ jobs:
       - name: Prueba de humo (captura headless)
         run: |
           $env:SDL_VIDEODRIVER="dummy"; $env:SDL_RENDER_DRIVER="software"; $env:SDL_AUDIODRIVER="dummy"
-          & ".\build\apps\sdl\Release\tresenraya_sdl.exe" --captura captura_menu.bmp menu *>&1 | Tee-Object -FilePath smoke.log
-          Write-Output "exit=$LASTEXITCODE"
-          if (-not (Test-Path captura_menu.bmp)) {
-            Get-Content smoke.log -ErrorAction SilentlyContinue | Select-Object -First 10 |
-              ForEach-Object { Write-Output "::error::$_" }
-            Write-Error "no se genero la captura (exit=$LASTEXITCODE)"; exit 1
-          }
+          $exe = ".\build\apps\sdl\Release\tresenraya_sdl.exe"
+          Write-Output "::notice::exe existe: $(Test-Path $exe)"
+          Get-ChildItem .\build\apps\sdl\Release -ErrorAction SilentlyContinue |
+            Select-Object -First 6 | ForEach-Object { Write-Output "::notice::$($_.Name)" }
+          $p = Start-Process -FilePath $exe -ArgumentList "--captura", "captura_menu.bmp", "menu" `
+                          -NoNewWindow -Wait -PassThru -RedirectStandardOutput smoke.out -RedirectStandardError smoke.err
+          Write-Output "::notice::exit=$($p.ExitCode) captura=$(Test-Path captura_menu.bmp)"
+          Get-Content smoke.out, smoke.err -ErrorAction SilentlyContinue |
+            Select-Object -First 8 | ForEach-Object { Write-Output "::notice::$_" }
+          if (-not (Test-Path captura_menu.bmp)) { Write-Error "no se genero la captura (exit=$($p.ExitCode))"; exit 1 }
 
       - uses: actions/upload-artifact@v4
         with:
