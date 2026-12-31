@@ -33,8 +33,23 @@ add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../libs/i18n ${CMAKE_BINARY_DIR}
 # quiere compilar este frontal con el SDL2 del sistema) vale el fallback de
 # SDL2_STATIC_DIR, igual que en apps/sdl.
 if(EMSCRIPTEN)
-    set(CMAKE_FIND_PACKAGE_PREFER_CONFIG TRUE)
-    find_package(SDL2 REQUIRED)
+    # Emscripten trae SDL2 como "port": no hay que compilarlo, basta pedirlo
+    # con -sUSE_SDL=2 (añade los includes del sysroot y enlaza libSDL2.a).
+    #
+    # No se usa find_package(SDL2) aquí a propósito: su sdl2-config.cmake se
+    # genera DENTRO del sysroot la primera vez que se compila algo con el
+    # port, así que en un runner con la caché de Emscripten vacía (CI) el
+    # paquete todavía no existe y find_package falla. Estos dos targets son
+    # exactamente los que crea ese config (tools/ports/sdl2.py de Emscripten).
+    add_library(SDL2::SDL2 INTERFACE IMPORTED)
+    set_target_properties(SDL2::SDL2 PROPERTIES
+        INTERFACE_COMPILE_OPTIONS "-sUSE_SDL=2"
+        INTERFACE_LINK_LIBRARIES "-sUSE_SDL=2")
+    # Los includes no se declaran aquí: en un sysroot recién creado la carpeta
+    # include/SDL2 todavía no existe (el port se descarga al compilar) y CMake
+    # falla con "Imported target includes non-existent path". emcc añade esa
+    # ruta solo en cuanto ve -sUSE_SDL=2 en la línea de compilación.
+    add_library(SDL2::SDL2main INTERFACE IMPORTED)
 else()
     find_package(SDL2 QUIET)
 
