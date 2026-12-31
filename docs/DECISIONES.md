@@ -348,9 +348,9 @@ frontend de escritorio) y solo si el navegador no da WebGL cae al renderer
 `requestAnimationFrame` en vez de `setTimeout` a 60 fps. Y hay una red de
 seguridad para el caso sin GPU: si el renderer es `software`, `ui.low_perf`
 fuerza la calidad normal (sin supersampling 2×) desde el arranque; y un
-vigilante de 120 frames baja la calidad sola si pintar un frame cuesta más de
-~28 ms de media. La fila CALIDAD de la configuración muestra «alta»
-deshabilitada en ese modo.
+vigilante de 45 frames (descartando los 15 primeros) baja la calidad sola si
+los frames tardan más de ~45 ms de media (menos de ~22 fps). La fila CALIDAD
+de la configuración muestra «alta» deshabilitada en ese modo.
 
 **Alternativas descartadas.** Bajar la resolución lógica del juego (afecta al
 texto y a la geometría de todas las pantallas); dibujar con el canvas 2D de

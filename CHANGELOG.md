@@ -83,8 +83,9 @@ Versión publicada como proyecto propio (antes era «Sin publicar»).
   backend `opengles2` de SDL2, o sea WebGL— y solo si el navegador no da WebGL
   cae al renderer `software`. El bucle usa `requestAnimationFrame`
   (`emscripten_set_main_loop(…, 0, 0)`) y, si no hay GPU o pintar un frame
-  cuesta más de ~28 ms, se activa `ui.low_perf` (sin supersampling 2×; en
-  Chromium headless se pasa de ~10 fps a ~30 fps). La consola del navegador
+  los frames tardan más de ~45 ms de media durante 45 frames, se activa
+  `ui.low_perf` (sin supersampling 2×; en Chromium headless se pasa de ~10 fps
+  a ~30 fps). La consola del navegador
   enseña qué renderer está en uso. Ver **ADR-16**.
 - **El configure fallaba sin SDL2** (`install(TARGETS … tresenraya_sdl …)` con
   el target inexistente): en el job de consola de CI, g++ y clang++ morían al

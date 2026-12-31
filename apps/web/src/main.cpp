@@ -156,27 +156,36 @@ void game_loop() {
         sync_dom_language();
     }
 
-    const double t0 = emscripten_get_now();
     present(g_ss);
     SDL_RenderPresent(g_renderer);
 
-    // Vigilante de rendimiento: con el renderer acelerado y la calidad ALTA,
-    // si pintar un frame cuesta demasiado (GPU modesta, o WebGL emulado por
-    // software) se baja a calidad normal en pleno juego. Se mide solo el
-    // coste de pintar y se descartan los primeros 30 frames (calentamiento de
-    // shaders y de wasm).
+    // Vigilante de rendimiento: con la calidad ALTA, si los frames tardan
+    // demasiado (GPU modesta, o WebGL emulado por software) se baja a calidad
+    // normal en pleno juego. Se mide el intervalo real entre frames (lo que
+    // nota quien juega), no el coste de pintar: con WebGL por software el
+    // trabajo va al proceso de GPU y el tiempo de CPU en wasm engaña. Se
+    // descartan los primeros 15 frames (calentamiento de shaders y de wasm) y
+    // los parones de más de 250 ms (pestaña en segundo plano). A 10 fps
+    // reacciona en unos 4 segundos.
     if (!g_app.ui.low_perf && g_ss > 1) {
         static int frames = 0;
         static double total_ms = 0.0;
+        static double last_ms = 0.0;
+        const double now_ms = emscripten_get_now();
+        const double dt = last_ms > 0.0 ? now_ms - last_ms : 0.0;
+        last_ms = now_ms;
         ++frames;
-        const double ms = emscripten_get_now() - t0;
-        if (frames > 30) total_ms += ms;
-        if (frames >= 120) {
-            const double avg = total_ms / 90.0;
-            if (avg > 28.0) {
+        if (dt > 250.0) {
+            frames = 0;
+            total_ms = 0.0;
+        } else if (frames > 15) {
+            total_ms += dt;
+        }
+        if (frames >= 45) {
+            const double avg = total_ms / 30.0;
+            if (avg > 45.0) {
                 g_app.ui.low_perf = true;
-                std::printf("Rendimiento: frame medio de %.0f ms; bajo a calidad normal\n",
-                            avg);
+                std::printf("Rendimiento: %.0f ms por frame; bajo a calidad normal\n", avg);
             }
             frames = 0;
             total_ms = 0.0;
