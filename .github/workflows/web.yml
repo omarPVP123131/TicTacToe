@@ -84,7 +84,10 @@ jobs:
           test -s build/web/index.wasm
           grep -q "canvas" build/web/index.html
           grep -q "index.js" build/web/index.html
-          grep -q 'rel="manifest"' build/web/index.html
+          # Emscripten minifica el shell.html: reescribe los atributos sin
+          # comillas y en otro orden (rel=manifest), así que se busca el
+          # fichero del manifest, que es estable.
+          grep -q 'manifest.webmanifest' build/web/index.html
           test -s build/web/manifest.webmanifest
           test -s build/web/sw.js
           test -s build/web/icon-192.png
