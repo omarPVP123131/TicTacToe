@@ -340,6 +340,11 @@ La versión **WebAssembly** se compila con Emscripten y se publica en **GitHub P
 
 > Se genera automáticamente en CI (`.github/workflows/web.yml`): no necesitas
 > instalar nada. El build web usa el mismo código de dibujo que la versión SDL.
+> Dibuja por **WebGL** (el backend `opengles2` de SDL2 en Emscripten) y va a
+> 60 fps; si el navegador no tiene WebGL cae al renderer por software y baja
+> solo la calidad a normal (sin supersampling) para seguir siendo jugable. La
+> consola del navegador enseña qué renderer se está usando (`Renderer: opengles2`
+> o `Renderer: software`).
 
 ### Compilar la versión web en local
 

@@ -330,6 +330,44 @@ prueba de humo añade ~1 minuto al job de web (instala Playwright y Chromium).
 
 ---
 
+## ADR-16 · En la web se dibuja con WebGL (renderer acelerado), no por software
+
+**Contexto.** El frontend web creaba el renderer con `SDL_RENDERER_SOFTWARE`.
+SDL2 en Emscripten trae dos backends: `software`, que rasteriza cada frame en
+CPU dentro de WebAssembly, y `opengles2`, que dibuja con WebGL. La escena
+vectorial lleva varias capas translúcidas a pantalla completa (degradado,
+halos, viñeta, scanlines) y con «calidad ALTA» se pinta a 1120×1560 y se
+reduce a 560×780. Por software eso son ~4× píxeles mezclados en CPU por
+frame: en un portátil normal, ~1 fps (medido en Chromium headless con
+SwiftShader: ~10 fps con calidad alta, ~30 fps con calidad normal).
+
+**Decisión.** `apps/web/src/main.cpp` pide
+`SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC` (lo mismo que el
+frontend de escritorio) y solo si el navegador no da WebGL cae al renderer
+`software`. El bucle usa `emscripten_set_main_loop(…, 0, 0)`, es decir
+`requestAnimationFrame` en vez de `setTimeout` a 60 fps. Y hay una red de
+seguridad para el caso sin GPU: si el renderer es `software`, `ui.low_perf`
+fuerza la calidad normal (sin supersampling 2×) desde el arranque; y un
+vigilante de 120 frames baja la calidad sola si pintar un frame cuesta más de
+~28 ms de media. La fila CALIDAD de la configuración muestra «alta»
+deshabilitada en ese modo.
+
+**Alternativas descartadas.** Bajar la resolución lógica del juego (afecta al
+texto y a la geometría de todas las pantallas); dibujar con el canvas 2D de
+JavaScript (rompe la regla de «todo el dibujo es C++ vectorial» y obliga a
+duplicar `view.cpp`); quitar el supersampling en la web (se pierde la calidad
+justo donde hay GPU de sobra); dejar el `setTimeout` de 60 fps (no va
+sincronizado con el refresco del navegador y gasta más batería).
+
+**Coste.** La web depende de WebGL: si el navegador lo bloquea (o va por
+emulación) el juego sigue, pero más lento y sin supersampling. El resto de la
+arquitectura no cambia: mismo `view.cpp`, mismo lote de triángulos, mismos
+tests; solo cambia qué backend elige SDL.
+
+**Estado.** Aceptada.
+
+---
+
 ## Diagramas
 
 ### Módulos y dependencias

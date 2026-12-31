@@ -203,6 +203,10 @@ inline bool is_cell_hover(int h) { return h >= 0 && h < 64; }
 // --- Estados de animación ----------------------------------------------------------
 struct UiState {
     Settings settings;
+    // Bajo rendimiento: lo activa el frontend web cuando el navegador no da
+    // para más (renderer por software o frames lentos). Fuerza la calidad
+    // normal (sin supersampling 2x) sin tocar el ajuste guardado.
+    bool low_perf = false;
     Screen screen = Screen::Menu;
     Screen previous = Screen::Menu;  // de dónde venimos (para volver de stats/ajustes)
     int hover = kHoverNone;

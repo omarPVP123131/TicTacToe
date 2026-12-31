@@ -1078,7 +1078,10 @@ void draw_settings(Canvas& cv, const ui::UiState& ui, const Palette& p) {
                 case 0: selected = s.theme == col; break;
                 case 1: selected = (col == 0) == s.background; break;
                 case 2: selected = (col == 0) == s.animations; break;
-                case 3: selected = s.quality == col; break;
+                case 3:
+                    selected = (ui.low_perf ? 0 : s.quality) == col;
+                    disabled = ui.low_perf && col == 1;  // sin GPU no hay supersampling
+                    break;
                 case 4: selected = (col == 0) == s.show_nodes; break;
                 case 5: selected = (col == 0) == s.sound; break;
                 case 6: selected = s.side == 3 + col; break;
@@ -1119,7 +1122,7 @@ void render(SDL_Renderer* r, const game::Session& game, const ui::UiState& ui) {
 
     Canvas cv;
     cv.renderer = r;
-    cv.scale = ui.settings.quality > 0 ? 2.0f : 1.0f;
+    cv.scale = (ui.low_perf || ui.settings.quality == 0) ? 1.0f : 2.0f;
     cv.begin();
 
     switch (ui.screen) {

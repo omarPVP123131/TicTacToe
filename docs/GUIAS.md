@@ -175,6 +175,16 @@ empiezan una partida nueva con el tablero limpio. Cada instancia lleva una
   encontrado», estás compilando fuera de Emscripten: entonces sí vale
   `SDL2_STATIC_DIR`.
 
+  **Rendimiento en el navegador**: el frontend web pide el renderer acelerado
+  (`SDL_RENDERER_ACCELERATED`, que en Emscripten es el backend `opengles2` de
+  SDL2 = WebGL) y solo si falla cae al renderer `software`. El bucle usa
+  `emscripten_set_main_loop(…, 0, 0)` → `requestAnimationFrame`. Con el
+  renderer por software (o si pintar un frame pasa de ~28 ms de media) el juego
+  activa solo `ui.low_perf`: sin supersampling 2×, y la fila CALIDAD de la
+  configuración enseña «alta» deshabilitada. La consola del navegador dice
+  `Renderer: opengles2` o `Renderer: software (sin GPU: calidad forzada a
+  normal)` para saber en qué modo está.
+
 ## 3. Flujo de trabajo con ramas
 
 ```

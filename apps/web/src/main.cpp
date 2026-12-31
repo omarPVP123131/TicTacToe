@@ -33,6 +33,7 @@ SDL_Renderer* g_renderer = nullptr;
 int g_ss = 1;
 SDL_Texture* g_ss_tex = nullptr;
 SDL_Texture* g_scene_tex = nullptr;
+bool g_software = false;  // renderer por software (sin GPU): toca ir sin supersampling
 
 // Textura de supersampling (calidad ALTA): se dibuja al doble y se reduce.
 SDL_Texture* make_ss(int ss) {
@@ -128,8 +129,9 @@ void game_loop() {
     const Uint32 now = SDL_GetTicks();
     g_app.update(now);
 
-    // La calidad puede cambiar en vivo desde la configuración.
-    const int want = g_app.ui.settings.quality > 0 ? 2 : 1;
+    // La calidad puede cambiar en vivo desde la configuración (o la impone el
+    // modo de bajo rendimiento, ui.low_perf).
+    const int want = (g_app.ui.low_perf || g_app.ui.settings.quality == 0) ? 1 : 2;
     if (want != g_ss) {
         if (g_ss_tex) SDL_DestroyTexture(g_ss_tex);
         g_ss_tex = make_ss(want);
@@ -154,8 +156,32 @@ void game_loop() {
         sync_dom_language();
     }
 
+    const double t0 = emscripten_get_now();
     present(g_ss);
     SDL_RenderPresent(g_renderer);
+
+    // Vigilante de rendimiento: con el renderer acelerado y la calidad ALTA,
+    // si pintar un frame cuesta demasiado (GPU modesta, o WebGL emulado por
+    // software) se baja a calidad normal en pleno juego. Se mide solo el
+    // coste de pintar y se descartan los primeros 30 frames (calentamiento de
+    // shaders y de wasm).
+    if (!g_app.ui.low_perf && g_ss > 1) {
+        static int frames = 0;
+        static double total_ms = 0.0;
+        ++frames;
+        const double ms = emscripten_get_now() - t0;
+        if (frames > 30) total_ms += ms;
+        if (frames >= 120) {
+            const double avg = total_ms / 90.0;
+            if (avg > 28.0) {
+                g_app.ui.low_perf = true;
+                std::printf("Rendimiento: frame medio de %.0f ms; bajo a calidad normal\n",
+                            avg);
+            }
+            frames = 0;
+            total_ms = 0.0;
+        }
+    }
 }
 
 }  // namespace
@@ -177,10 +203,29 @@ int main() {
         std::fprintf(stderr, "SDL_CreateWindow falló: %s\n", SDL_GetError());
         return 1;
     }
-    g_renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
+    // Renderer acelerado por WebGL (SDL2 en Emscripten trae el backend
+    // opengles2) con respaldo en el renderer por software. El software
+    // también funciona en el navegador, pero rasteriza cada frame en CPU con
+    // WebAssembly y a 560x780 (y al doble con la calidad ALTA) va a 1-10 fps:
+    // el acelerado es el que da 60 fps.
+    g_renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED |
+                                                  SDL_RENDERER_PRESENTVSYNC);
+    if (!g_renderer) {
+        std::printf("Renderer acelerado no disponible (%s); uso software\n", SDL_GetError());
+        g_renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
+    }
     if (!g_renderer) {
         std::fprintf(stderr, "SDL_CreateRenderer falló: %s\n", SDL_GetError());
         return 1;
+    }
+    {
+        // El nombre del backend se muestra en la consola (stdout = console.log)
+        // para poder comprobar de un vistazo si el navegador está usando WebGL.
+        SDL_RendererInfo info{};
+        const bool known = SDL_GetRendererInfo(g_renderer, &info) == 0;
+        g_software = known && std::strcmp(info.name, "software") == 0;
+        std::printf("Renderer: %s%s\n", known ? info.name : "?",
+                    g_software ? " (sin GPU: calidad forzada a normal)" : "");
     }
 
     g_scene_tex = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_ARGB8888,
@@ -199,10 +244,16 @@ int main() {
     g_app.use_config_file = true;
     g_app.init();
 
-    g_ss = g_app.ui.settings.quality > 0 ? 2 : 1;
+    // Sin GPU el rasterizado va por CPU en WebAssembly: a 560x780 y con el
+    // supersampling 2x (4 veces más píxeles) no llega a 10 fps, así que en ese
+    // caso se fuerza la calidad normal (sin supersampling) desde el arranque.
+    if (g_software) g_app.ui.low_perf = true;
+
+    g_ss = (g_app.ui.low_perf || g_app.ui.settings.quality == 0) ? 1 : 2;
     g_ss_tex = make_ss(g_ss);
 
-    // Bucle principal gestionado por Emscripten (60 fps).
-    emscripten_set_main_loop(game_loop, 60, 0);
+    // Bucle principal gestionado por Emscripten. fps=0 pide requestAnimationFrame
+    // (sincronizado con el refresco del navegador); un valor fijo usa setTimeout.
+    emscripten_set_main_loop(game_loop, 0, 0);
     return 0;
 }

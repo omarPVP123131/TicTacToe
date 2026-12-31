@@ -414,8 +414,8 @@ void App::apply_setting_row(int row, int col) {
         case 2:  // ANIMACIONES
             s.animations = (col == 0);
             break;
-        case 3:  // CALIDAD
-            s.quality = (col == 1) ? 1 : 0;
+        case 3:  // CALIDAD (con low_perf no hay supersampling: no-op)
+            if (!ui.low_perf) s.quality = (col == 1) ? 1 : 0;
             break;
         case 4:  // NODOS DE LA IA
             s.show_nodes = (col == 0);
