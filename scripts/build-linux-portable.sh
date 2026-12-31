@@ -22,7 +22,7 @@ SDL2_VERSION="release-2.30.9"
 JOBS="$(nproc)"
 
 echo "== Ubuntu: $(cat /etc/os-release | grep PRETTY_NAME) =="
-ldd --version | head -1
+ldd --version | sed -n 1p   # sed lee toda la entrada: `head` cerraría la tubería y ldd moriría con SIGPIPE
 
 # --- Dependencias: compilador, cmake y cabeceras de X11/audio para SDL2 -----
 export DEBIAN_FRONTEND=noninteractive
