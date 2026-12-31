@@ -39,8 +39,11 @@ jobs:
         run: |
           git clone https://github.com/emscripten-core/emsdk.git /tmp/emsdk
           cd /tmp/emsdk
-          ./emsdk install latest
-          ./emsdk activate latest
+          # Versión fijada: es la que se probó al escribir esta workflow
+          # (7.0.5). Con `latest` un cambio de Emscripten rompe el build sin
+          # que el código haya cambiado.
+          ./emsdk install 7.0.5
+          ./emsdk activate 7.0.5
           echo "/tmp/emsdk" >> $GITHUB_PATH
           echo "/tmp/emsdk/upstream/emscripten" >> $GITHUB_PATH
 
@@ -49,9 +52,29 @@ jobs:
       #    index.js e index.wasm (el shell.html maqueta el canvas).
       - name: Construir el juego web
         run: |
-          emcmake cmake -S apps/web -B build/web -DCMAKE_BUILD_TYPE=Release
-          emmake cmake --build build/web -j4
+          set -o pipefail
+          {
+            emcmake cmake -S apps/web -B build/web -DCMAKE_BUILD_TYPE=Release &&
+            emmake cmake --build build/web -j4
+          } 2>&1 | tee build-web.log
           ls -la build/web
+
+      - name: Subir el registro del build web (solo si falla)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: registro-build-web
+          path: build-web.log
+          if-no-files-found: ignore
+
+      - name: Anotar los errores del build web
+        if: failure()
+        run: |
+          if [ -f build-web.log ]; then
+            grep -iE "error|failed" build-web.log | head -8 | while IFS= read -r line; do
+              echo "::error::${line:0:400}"
+            done
+          fi
 
       # 3. Comprobar que el paquete es jugable: tres ficheros, el canvas del
       #    shell y el módulo .js enlazados.
