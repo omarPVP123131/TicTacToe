@@ -99,7 +99,10 @@ jobs:
       #    para poder verlas si algo falla.
       - name: Prueba de humo y E2E visual en Chromium
         run: |
-          pip install playwright pillow
+          # Versión fijada: la comparación visual depende del rasterizado de
+          # Chromium (SwiftShader), así que las referencias de screenshots/web
+          # se generaron con esta misma versión de Playwright.
+          pip install playwright==1.63.0 pillow
           python3 -m playwright install --with-deps chromium
           python3 tools/web_smoke.py --web-dir build/web --screenshots capturas-e2e \
                   --compare screenshots/web
