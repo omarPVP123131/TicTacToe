@@ -117,7 +117,7 @@ reto diario, repetición, historial, idioma y consola) y, si se le pasa
 
 ```bash
 # En CI (web.yml):
-pip install playwright pillow && python3 -m playwright install chromium
+pip install playwright==1.63.0 pillow && python3 -m playwright install chromium
 python3 tools/web_smoke.py --web-dir build/web --screenshots capturas-e2e \
         --compare screenshots/web
 
@@ -133,6 +133,22 @@ resultado en inglés, ayuda, estadísticas y repetición. La comparación es en
 gris y a media resolución con umbral de tolerancia (ruido de antialiasing); si
 una captura se sale del umbral, el script dice cuál y el workflow sube las
 capturas nuevas como artefacto.
+
+Tres detalles que hacen que la comparación sea estable (y que rompen el CI si
+se tocan sin regenerar las referencias):
+
+- **`?e2e=1` fija la calidad normal** (`ui.low_perf = true`) y deja el
+  vigilante de rendimiento desactivado: si el vigilante cambia el
+  supersampling 2×↔1× a mitad de la prueba, el suavizado de las letras cambia
+  y todas las capturas difieren.
+- **Se captura solo el canvas**, recortado de una captura de ventana con la
+  página entera dentro del viewport (700×1100, sin scroll). Ni el screenshot
+  del elemento ni la página completa: los dos recolocan el viewport y el
+  compositor vuelve a componer el canvas WebGL con el buffer ya vacío (sale
+  blanco).
+- **Playwright va fijado** (`playwright==1.63.0`): la comparación depende del
+  rasterizado de Chromium, así que las referencias y el CI usan la misma
+  versión.
 
 ### Cambiar el idioma
 

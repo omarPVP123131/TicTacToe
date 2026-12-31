@@ -394,7 +394,7 @@ emmake cmake --build build/web -j4
 # → build/web/index.html + index.js + index.wasm (se abre index.html y se juega)
 
 # Comprobación automática en Chromium headless (opcional):
-#   pip install playwright pillow && python3 -m playwright install chromium
+#   pip install playwright==1.63.0 pillow && python3 -m playwright install chromium
 python3 tools/web_smoke.py --web-dir build/web
 ```
 

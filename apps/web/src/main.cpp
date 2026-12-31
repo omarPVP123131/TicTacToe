@@ -269,6 +269,12 @@ int main() {
     if (EM_ASM_INT({ return window.TTT_e2e ? 1 : 0; }) != 0) {
         g_app.ui.anim_frozen = true;
         g_app.ui.anim_freeze_ms = 8000;
+        // El vigilante de rendimiento cambia el supersampling en mitad de una
+        // partida (2x -> 1x) según lo lenta que vaya la máquina, y eso cambia
+        // el suavizado de las letras: las capturas dejarían de ser
+        // comparables. En modo E2E se fija la calidad normal desde el
+        // arranque y el vigilante queda desactivado.
+        g_app.ui.low_perf = true;
     }
 
     g_ss = (g_app.ui.low_perf || g_app.ui.settings.quality == 0) ? 1 : 2;

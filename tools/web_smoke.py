@@ -117,9 +117,44 @@ async def click_logical(page, lx: float, ly: float):
     await page.mouse.up()
 
 
+async def canvas_box(page) -> dict:
+    """Caja del canvas en coordenadas de documento (CSS px)."""
+    return await page.evaluate(
+        """() => {
+            const c = document.getElementById("canvas");
+            const r = c.getBoundingClientRect();
+            return { x: r.x + window.scrollX, y: r.y + window.scrollY,
+                     w: r.width, h: r.height };
+        }"""
+    )
+
+
 async def shot(page, out_dir: str, name: str):
+    """Captura SOLO el canvas (560x780), recortada de una captura de ventana.
+
+    No se usa el screenshot del elemento ni la página completa: los dos
+    recolocan el viewport (scroll o cambio de tamaño), el compositor vuelve a
+    componer el canvas WebGL y, como el buffer no se conserva entre frames
+    (preserveDrawingBuffer=false), a veces sale en blanco. Con la página
+    entera dentro del viewport (700x1100) y sin scroll, la captura de ventana
+    es estable; después se recorta el rectángulo del canvas.
+    """
+    from PIL import Image
+    import io as _io
+
+    await page.evaluate("() => window.scrollTo(0, 0)")
+    await page.evaluate(
+        "() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))"
+    )
+    box = await canvas_box(page)
+    png = await page.screenshot()
+    im = Image.open(_io.BytesIO(png)).convert("RGB")
+    l, t = round(box["x"]), round(box["y"])
+    r, b = round(box["x"] + box["w"]), round(box["y"] + box["h"])
+    im = im.crop((l, t, r, b))
+    assert im.size == (GAME_W, GAME_H), f"recorte del canvas {im.size} != {(GAME_W, GAME_H)}"
     path = os.path.join(out_dir, name)
-    await page.screenshot(path=path)
+    im.save(path)
     return path
 
 
@@ -130,7 +165,10 @@ async def run(url: str, captures: str | None, compare: str | None, update: bool)
     e2e_url = url + "?e2e=1"  # reloj de animación congelado: capturas deterministas
     async with async_playwright() as pw:
         browser = await pw.chromium.launch(args=["--use-gl=swiftshader", "--enable-unsafe-swiftshader"])
-        page = await browser.new_page(viewport={"width": 700, "height": 900})
+        # Viewport más alto que la página (canvas 560x780 + cabecera y pie):
+        # así nunca hay scroll y las capturas de ventana no recolocan el
+        # canvas WebGL (ver shot()).
+        page = await browser.new_page(viewport={"width": 700, "height": 1100})
         page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
         page.on("console", lambda m: errors.append(f"console: {m.text}") if m.type == "error" and "audio" not in m.text.lower() else None)
 
@@ -146,7 +184,7 @@ async def run(url: str, captures: str | None, compare: str | None, update: bool)
         assert info["w"] == GAME_W and info["h"] == GAME_H, f"canvas {info['w']}x{info['h']} != {GAME_W}x{GAME_H}"
         checks += 1
         if captures:
-            await page.screenshot(path=f"{captures}/web-menu-es.png")
+            await shot(page, captures, "web-menu-es.png")
 
         # PWA: el manifest está enlazado, se sirve y declara iconos y modo
         # standalone (sin eso el navegador no ofrece «instalar»).
@@ -189,7 +227,7 @@ async def run(url: str, captures: str | None, compare: str | None, update: bool)
         await page.keyboard.press("5")
         await page.wait_for_timeout(1200)
         if captures:
-            await page.screenshot(path=f"{captures}/web-playing.png")
+            await shot(page, captures, "web-playing.png")
 
         # Nueve jugadas de teclado (1..9): la partida termina y queda en historial.
         for digit in "123456789":
@@ -197,7 +235,7 @@ async def run(url: str, captures: str | None, compare: str | None, update: bool)
             await page.wait_for_timeout(900)
         await page.wait_for_timeout(1500)
         if captures:
-            await page.screenshot(path=f"{captures}/web-result-es.png")
+            await shot(page, captures, "web-result-es.png")
 
         hist = await page.evaluate("() => localStorage.getItem('ttt_history')")
         assert hist and len(hist.strip().splitlines()) >= 1, f"historial vacío en localStorage: {hist!r}"
@@ -217,7 +255,7 @@ async def run(url: str, captures: str | None, compare: str | None, update: bool)
         assert lang["hint"].startswith("Click"), f"pista en inglés: {lang['hint']!r}"
         checks += 1
         if captures:
-            await page.screenshot(path=f"{captures}/web-result-en.png")
+            await shot(page, captures, "web-result-en.png")
 
         # «V» repite la partida recién terminada; ESC vuelve al resultado.
         await page.keyboard.press("v")
@@ -233,7 +271,7 @@ async def run(url: str, captures: str | None, compare: str | None, update: bool)
         await page.keyboard.press("h")
         await page.wait_for_timeout(700)
         if captures:
-            await page.screenshot(path=f"{captures}/web-help.png")
+            await shot(page, captures, "web-help.png")
         await page.keyboard.press("Escape")
         await page.wait_for_timeout(600)
 
@@ -242,7 +280,7 @@ async def run(url: str, captures: str | None, compare: str | None, update: bool)
         await click_logical(page, 403, 651)
         await page.wait_for_timeout(800)
         if captures:
-            await page.screenshot(path=f"{captures}/web-stats.png")
+            await shot(page, captures, "web-stats.png")
         await click_logical(page, 280, 527)
         await page.wait_for_timeout(800)
         await page.keyboard.press("ArrowRight")
@@ -250,7 +288,7 @@ async def run(url: str, captures: str | None, compare: str | None, update: bool)
         await page.keyboard.press("ArrowRight")
         await page.wait_for_timeout(600)
         if captures:
-            await page.screenshot(path=f"{captures}/web-replay.png")
+            await shot(page, captures, "web-replay.png")
         await page.keyboard.press("Escape")
         await page.wait_for_timeout(400)
         await page.keyboard.press("Escape")

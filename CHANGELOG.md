@@ -64,7 +64,11 @@ y documentación.
   tolerancia; `--update-screenshots` regenera las referencias tras un cambio
   intencionado. `tools/capturas.py` regenera las capturas de escritorio
   (`screenshots/*.png`) con `--captura`, que ahora tiene estados `replay`,
-  `help`, `paused` y `spectator`.
+  `help`, `paused` y `spectator`. La captura es solo el canvas (recortada de
+  una captura de ventana sin scroll), `?e2e=1` fija la calidad normal para que
+  el vigilante no cambie el supersampling a mitad de la prueba y Playwright va
+  fijado (`playwright==1.63.0`): las referencias salen idénticas en local y en
+  el runner.
 
 ### Corregido
 
