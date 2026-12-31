@@ -93,6 +93,20 @@ Versión publicada como proyecto propio (antes era «Sin publicar»).
 - `binarios.yml`: la prueba del binario empaquetado buscaba `"Saliendo"`, texto
   que la consola no imprime al salir (la opción 4 termina con código 0); ahora
   comprueba que arranca y pinta `"TRES EN RAYA"`.
+- `tests/test_stats.cpp` reventaba en Windows: escribía en `/tmp/...` (que allí
+  es `D:\tmp`, carpeta inexistente) y luego indexaba `entries()[0]` sobre un
+  vector vacío → `SEGFAULT`. Ahora usa rutas relativas y solo comprueba el
+  contenido si la carga devolvió la entrada.
+- **Windows se compilaba sin SDL2 sin que nadie se enterase**: con el
+  generador de Visual Studio, SDL2 instala su `SDL2Config.cmake` en
+  `<prefijo>\cmake` (no en `lib/cmake/SDL2`). El job encontraba «todo bien»
+  pero no había frontend gráfico y ctest pasaba con 10 de las 11 suites. Ahora
+  `SDL2_DIR` se localiza buscando el fichero y un paso exige que exista
+  `tresenraya_sdl.exe`.
+- El zip de Windows salía **sin la carpeta `doc/`**: `Rename-Item` es relativo
+  al padre del elemento, así que creaba `share\doc` y el `Remove-Item` de
+  después se lo llevaba. Ahora se mueve con ruta y se comprueba que el paquete
+  lleva los .exe y los documentos antes de comprimir.
 - **El build web no compilaba** (nunca se había ejecutado con Emscripten de
   verdad): `apps/web/CMakeLists.txt` apuntaba a `../libs/…` (rutas de
   `apps/libs`), pedía una librería CMake `emscripten` que no existe y no
