@@ -22,7 +22,6 @@ SOFTWARE.
 
 ---
 
-Atribución: este proyecto es una reescritura modular independiente del juego
-original «Tres en Raya» (tic-tac-toe) escrito por Leonardo
-(https://github.com/Leonardo-dev02). No se reutiliza ni una línea del código
-original; el reparto de autoría está en docs/CREDITOS.md.
+Inspiración: la idea de este proyecto salió de una versión de consola del
+mismo juego escrita por Leonardo (https://github.com/Leonardo-dev02). Todo el
+código de este repositorio es nuevo y propio.

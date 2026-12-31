@@ -55,7 +55,7 @@ add_subdirectory(tests)
 include(GNUInstallDirs)
 install(TARGETS tresenraya_console tresenraya_sdl RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES README.md PLAN.md CHANGELOG.md CONTRIBUTING.md LICENSE
-              docs/ARQUITECTURA.md docs/GUIAS.md docs/CREDITOS.md
+              docs/ARQUITECTURA.md docs/GUIAS.md
               docs/REPRODUCIBILIDAD.md docs/DECISIONES.md
         DESTINATION ${CMAKE_INSTALL_DATADIR}/tresenraya)
 

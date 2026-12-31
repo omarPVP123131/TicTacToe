@@ -9,7 +9,7 @@ Formato corto (ADR): **Contexto → Decisión → Coste → Estado**.
 
 ## ADR-01 · Un archivo por responsabilidad (estilo «crates»)
 
-**Contexto.** El proyecto original era un único `main.cpp` con todo: reglas,
+**Contexto.** El punto de partida era un único `main.cpp` con todo: reglas,
 dibujo, turnos, entrada. Crecer dentro de ese archivo se vuelve imposible de
 mantener y de probar.
 

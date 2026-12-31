@@ -4,10 +4,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.1.0/) y
 [SemVer](https://semver.org/lang/es/). El proyecto se empaqueta como
 `tresenraya` (CPack) con versión **2.3.0**.
 
-De dónde viene este repositorio: es la **reescritura modular** del juego
-original de Leonardo (`Leonardo-dev02/Tic-tac-toe-cpp`, `main` @ `59cbae7`), que
-solo tenía un `README.md` y un `main.cpp` de 191 líneas. El código original no se
-reutiliza; el reparto de autoría está en `docs/CREDITOS.md`.
+La idea de este proyecto salió de una versión de consola del mismo juego escrita
+por Leonardo (`github.com/Leonardo-dev02`). Todo el código de este repositorio es
+nuevo y propio: 9 librerías, 3 frontends, renderer vectorial propio, pruebas, CI
+y documentación.
 
 ---
 
@@ -39,9 +39,6 @@ Versión publicada como proyecto propio (antes era «Sin publicar»).
   claves completas en los dos idiomas) y 19 comprobaciones nuevas en
   `test_flujo` (botón ES/EN, fila IDIOMA, tecla `L`, geometría de la fila,
   persistencia y compatibilidad de claves antiguas).
-- **`docs/CREDITOS.md`** (enlazado desde el README): quién es el autor original
-  y quién el autor de la reescritura, qué escribió cada uno, qué es de quién y
-  cómo se reconoce una aportación nueva. La licencia sigue siendo MIT conjunta.
 - **`tools/web_smoke.py`**: prueba de humo del build web en Chromium headless
   (Playwright): canvas 560×780, una partida completa, historial en
   `localStorage`, cambio de idioma con `L` y consola sin errores. La misma que
@@ -110,14 +107,12 @@ Versión publicada como proyecto propio (antes era «Sin publicar»).
 
 ## [2.2.0] — 2026-12-30
 
-Rama `rewrite/modular-v2` · **8 commits** sobre `main` (`59cbae7`) · 85 archivos
-tocados: 83 añadidos, 1 modificado, 1 eliminado (**+11 244 / −201**).
+Rama `rewrite/modular-v2` · **8 commits** · 85 archivos tocados: 83 añadidos,
+1 modificado, 1 eliminado (**+11 244 / −201**).
 
-> Esta versión no es un feature: es una **reescritura modular** del
-> repositorio. Sustituye el `main.cpp` de la versión original por un proyecto
-> CMake con **8 librerías**, **3 frontends** (consola, SDL2 y WebAssembly),
-> pruebas, CI y documentación. El `main.cpp` original se elimina del árbol
-> (queda en el histórico de git).
+> Esta versión no es un feature: es una **reescritura modular** completa. Un
+> proyecto CMake con **8 librerías**, **3 frontends** (consola, SDL2 y
+> WebAssembly), pruebas, CI y documentación, escrito desde cero.
 
 ### Añadido
 
@@ -261,28 +256,23 @@ tocados: 83 añadidos, 1 modificado, 1 eliminado (**+11 244 / −201**).
   `binarios.yml`): ejecutables + `README.md`, `LICENSE`, `CHANGELOG.md` y
   `doc/`.
 
-#### Licencia y propiedad intelectual
+#### Licencia
 
-- `LICENSE`: **MIT** con copyright de **Omar Palomares Velasco**
-  (`github.com/omarPVP123131`) y nota de atribución al autor original del juego,
-  Leonardo (`github.com/Leonardo-dev02`). Al publicarse como proyecto propio no
-  se comparte código con el repositorio original, así que la licencia es de Omar
-  sobre su código y el original se menciona como origen.
-- `docs/CREDITOS.md` y el README documentan el reparto (autor original /
-  autor de la reescritura) y que la rama de 12 commits se puede ofrecer como PR
-  al repositorio original si su autor la quiere.
+- `LICENSE`: **MIT** de **Omar Palomares Velasco** (`github.com/omarPVP123131`)
+  con una línea de inspiración: la idea salió de una versión de consola de
+  Leonardo (`github.com/Leonardo-dev02`). Todo el código es nuevo y propio.
 - `README.md` (en inglés) y `README.es.md` (en español): el proyecto se publica
   con la presentación en inglés y la documentación técnica en español.
 
 ### Cambiado
 
-- `main.cpp` (191 líneas, 3×3 fijo, solo consola) → arquitectura modular con
-  N×N·K y 3 frontends.
-- El `README.md` original (18 líneas, sin build ni pruebas) se sustituye por
-  documentación completa.
+- El punto de partida (un único `main.cpp` de 191 líneas, 3×3 fijo, solo
+  consola) → arquitectura modular con N×N·K y 3 frontends.
+- El README de partida (18 líneas, sin build ni pruebas) → documentación
+  completa.
 - Las reglas pasan de 3×3 fijo a **N×N con K en línea** configurable.
-- El juego original se juega ahora también con ratón/teclado en SDL2 y en el
-  navegador; la versión de consola mantiene el espíritu original.
+- El juego se juega ahora con ratón/teclado en SDL2 y en el navegador; la
+  versión de consola mantiene el espíritu de la partida por turnos.
 
 ### Eliminado
 
@@ -324,33 +314,17 @@ python3 tools/cobertura.py build                  # cobertura
 
 ---
 
-## [Versión original] — `main` @ `59cbae7` (2026-02-05)
+## Contexto — el punto de partida
 
-- Un único `main.cpp` (**191 líneas**) en consola: tablero 3×3, fichas X/O,
-  ganador o empate.
-- Tres opciones: jugar contra la computadora, jugar contra otra persona en
-  local, salir.
-- **Sin** build system, sin pruebas, sin CI, sin licencia y sin dependencias.
-- `README.md` de 18 líneas con la historia del proyecto.
+- Un único `main.cpp` de **191 líneas** en consola: tablero 3×3, fichas X/O,
+  ganador o empate; tres opciones (contra la computadora, dos jugadores en
+  local, salir).
+- Sin build system, sin pruebas, sin CI, sin licencia y sin dependencias.
 
-### Comparativa
-
-| | Versión original (`main`) | v2.2.0 (`rewrite/modular-v2`) |
-|---|---|---|
-| Archivos rastreados | 2 (`README.md`, `main.cpp`) | 82 |
-| Código C++ | 191 líneas, 1 archivo | ~8 200 líneas (1 857 libs · 4 823 apps · 1 558 tests) |
-| Reglas | 3×3 fijo | N×N con K en línea (3×3·K3 … 5×5·K5) |
-| Frontends | consola | consola, SDL2, WebAssembly |
-| Build | ninguno | CMake + `scripts/run.sh` + `install()` + CPack |
-| Pruebas | — | 10 suites, `ctest` 10/10, ASan+UBSan, cobertura |
-| CI | — | 6 jobs + `web.yml` |
-| Documentación | 1 README | 8 documentos + 12 ADR + CHANGELOG |
-| Licencia | — | MIT |
-| Multijugador | 2 jugadores en el mismo teclado | LAN por UDP con protocolo fiable (secuencia, ACK, reintentos, reconexión) |
-| Empaquetado | — | `tresenraya 2.3.0` (ZIP + TGZ) |
+Este proyecto lo sustituye por completo: 9 librerías, 3 frontends, renderer
+vectorial propio, 11 suites, CI y documentación, todo escrito desde cero.
 
 ---
 
-[Versión original]: https://github.com/Leonardo-dev02/Tic-tac-toe-cpp/tree/59cbae7
 [2.3.0]: https://github.com/omarPVP123131/TicTacToe/releases/tag/v2.3.0
 [2.2.0]: https://github.com/omarPVP123131/TicTacToe/releases/tag/v2.2.0

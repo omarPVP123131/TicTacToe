@@ -359,25 +359,21 @@ publicar en Pages.
 
 ## Changelog
 
-Ver [`CHANGELOG.md`](CHANGELOG.md): todo lo que cambió desde la versión original
-(`main`) hasta la v2.3.0 (9 librerías, 3 frontends, netplay fiable, ventana
-redimensionable, selector de idioma y CI completo).
+Ver [`CHANGELOG.md`](CHANGELOG.md): todo lo que cambió hasta la v2.3.0 (9
+librerías, 3 frontends, netplay fiable, ventana redimensionable, selector de
+idioma, web verificada y CI completo).
 
-## Créditos
+## Inspiración
 
-Este proyecto es la **reescritura modular** del juego original de **Leonardo**
-([github.com/Leonardo-dev02](https://github.com/Leonardo-dev02)), autor de
-`main.cpp` y del repositorio original. **Omar Palomares Velasco**
-([github.com/omarPVP123131](https://github.com/omarPVP123131)) escribió esta
-reescritura (9 librerías, 3 frontends, pruebas, CI, documentación y capturas):
-no se reutiliza ni una línea del código original. El reparto está en
-[`docs/CREDITOS.md`](docs/CREDITOS.md).
+La idea del tres en raya es de todos; la idea de este proyecto salió de una
+versión de consola de **Leonardo** ([github.com/Leonardo-dev02](https://github.com/Leonardo-dev02)).
+Todo lo que hay en este repositorio —librerías, frontends, renderer, pruebas,
+CI y documentación— está escrito desde cero por **Omar Palomares Velasco**
+([github.com/omarPVP123131](https://github.com/omarPVP123131)).
 
 ## Licencia
 
 [MIT](LICENSE). Copyright © 2026 **Omar Palomares Velasco**
-([github.com/omarPVP123131](https://github.com/omarPVP123131)). El juego original
-es obra de **Leonardo** ([github.com/Leonardo-dev02](https://github.com/Leonardo-dev02)):
-este repositorio es una reescritura independiente publicada con atribución.
+([github.com/omarPVP123131](https://github.com/omarPVP123131)).
 
 > ¿Prefieres inglés? → [`README.md`](README.md)

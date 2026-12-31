@@ -222,7 +222,7 @@ recuerde los datos**, que el CI sea más duro y que el repo quede listo para un 
 | 44 | `scripts/run.sh`, `install()` y `CPack` | `infra` | G ✅ |
 | 45 | Job de CI de Windows (MSVC + Winsock2 en `libs/net`) | `infra` | G ✅ |
 | 46 | Workflow de binarios listos para jugar (Linux + Windows, artefactos y Releases) | `infra` | G ✅ |
-| 47 | Licencia con coautoría: Omar Palomares Velasco (omarPVP123131) como co-titular | `docs` | G ✅ |
+| 47 | Licencia MIT propia con mención de inspiración en el juego original | `docs` | G ✅ |
 | 48 | Librería `i18n`: textos ES/EN por clave, idioma activo y `test_i18n` | `feature` | H ✅ |
 | 49 | Selector de idioma en el juego: botón ES/EN, fila IDIOMA, tecla `L`, consola opción 5, `--idioma` | `ux` | H ✅ |
 | 50 | Auditoría de nombres: identificadores en inglés (sound `tick/click/victory/draw`), claves de configuración en inglés con compatibilidad | `refactor` | H ✅ |

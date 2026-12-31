@@ -131,7 +131,6 @@ TicTacToe/
 │   ├── DECISIONES.md          ADRs: why it is built this way (+ mermaid diagrams)
 │   ├── REPRODUCIBILIDAD.md    own PRNG, fingerprint, record format
 │   ├── GUIAS.md               build, test, branch workflow, definition of done
-│   └── CREDITOS.md            who wrote what
 ├── scripts/run.sh             build and run in one command (sdl|console|test|web)
 ├── tools/cobertura.py         gcov coverage (no lcov)
 ├── tools/web_smoke.py         headless Chromium smoke test for the web build
@@ -366,23 +365,20 @@ publishing to Pages.
 
 ## Changelog
 
-See [`CHANGELOG.md`](CHANGELOG.md): everything that changed from the original
-version (`main`) up to v2.3.0 (9 libraries, 3 frontends, reliable netplay,
-resizable window, language switch and full CI).
+See [`CHANGELOG.md`](CHANGELOG.md): everything that changed up to v2.3.0
+(9 libraries, 3 frontends, reliable netplay, resizable window, language switch,
+verified web build and full CI).
 
-## Credits
+## Inspiration
 
-This project is the **modular rewrite** of the original game by **Leonardo**
-([github.com/Leonardo-dev02](https://github.com/Leonardo-dev02)), author of
-`main.cpp` and of the original repository. **Omar Palomares Velasco**
-([github.com/omarPVP123131](https://github.com/omarPVP123131)) wrote this
-rewrite (9 libraries, 3 frontends, tests, CI, documentation and screenshots): not
-a single line of the original code is reused. The full breakdown is in
-[`docs/CREDITOS.md`](docs/CREDITOS.md).
+Tic-tac-toe as an idea belongs to everyone; the idea for this project came from
+a small console version by **Leonardo**
+([github.com/Leonardo-dev02](https://github.com/Leonardo-dev02)). Everything in
+this repository — libraries, frontends, renderer, tests, CI and documentation —
+was written from scratch by **Omar Palomares Velasco**
+([github.com/omarPVP123131](https://github.com/omarPVP123131)).
 
 ## License
 
 [MIT](LICENSE). Copyright © 2026 **Omar Palomares Velasco**
-([github.com/omarPVP123131](https://github.com/omarPVP123131)). The original
-game is the work of **Leonardo** ([github.com/Leonardo-dev02](https://github.com/Leonardo-dev02)):
-this repository is an independent rewrite published with attribution.
+([github.com/omarPVP123131](https://github.com/omarPVP123131)).
