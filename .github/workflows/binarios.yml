@@ -209,9 +209,17 @@ jobs:
           cmake --install build --config Release --prefix $dir
           Move-Item -Path "$dir\bin\tresenraya_sdl.exe","$dir\bin\tresenraya_console.exe" -Destination $dir
           Remove-Item "$dir\bin" -Recurse -Force
-          Rename-Item "$dir\share\tresenraya" doc
+          # Rename-Item -NewName es relativo al PADRE del elemento: habría
+          # creado $dir\share\doc y el Remove-Item de debajo se lo llevaba
+          # (el zip salía sin la carpeta de documentación). Se mueve con ruta.
+          Move-Item "$dir\share\tresenraya" "$dir\doc"
           Remove-Item "$dir\share" -Recurse -Force
           Copy-Item CHANGELOG.md $dir
+          # El paquete tiene que llevar los binarios y la documentación.
+          foreach ($f in @("doc\README.md", "doc\ARQUITECTURA.md", "doc\DECISIONES.md", "doc\LICENSE",
+                           "tresenraya_sdl.exe", "tresenraya_console.exe")) {
+            if (-not (Test-Path "$dir\$f")) { Write-Error "falta $f en el paquete"; exit 1 }
+          }
           Compress-Archive -Path $dir -DestinationPath "tresenraya-${env:VERSION}-windows-x86_64.zip"
           $hash = Get-FileHash "tresenraya-${env:VERSION}-windows-x86_64.zip" -Algorithm SHA256
           "$($hash.Hash.ToLower())  tresenraya-${env:VERSION}-windows-x86_64.zip" | Out-File "tresenraya-${env:VERSION}-windows-x86_64.zip.sha256" -Encoding ascii
