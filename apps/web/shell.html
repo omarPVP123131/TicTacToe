@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+    <title>Tres en Raya — WebAssembly</title>
+    <style>
+        :root { color-scheme: dark; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #13151c;
+            color: #e2e8f0;
+            font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            padding: 16px;
+        }
+        h1 { font-size: 1.1rem; font-weight: 600; color: #ffd166; margin-bottom: 12px; }
+        p.hint { font-size: 0.8rem; color: #8b95a7; margin-bottom: 12px; text-align: center; }
+        #game {
+            width: 560px;
+            max-width: 100%;
+            aspect-ratio: 560 / 780;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+            background: #0d1016;
+        }
+        /* El canvas lo crea Emscripten (id="canvas"); se ajusta al marco. */
+        #game canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+            user-select: none;
+            outline: none;
+        }
+        footer { margin-top: 16px; font-size: 0.75rem; color: #5b6478; text-align: center; }
+    </style>
+</head>
+<body>
+    <h1 id="ttt-title">Tres en Raya</h1>
+    <p class="hint" id="ttt-hint">Clic en una celda para jugar · Flechas + Enter también funcionan</p>
+    <div id="game">
+        <!-- Emscripten necesita un canvas con id="canvas": SDL dibuja ahí. -->
+        <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+    </div>
+    <footer id="ttt-footer">Compilado a WebAssembly con Emscripten · C++17</footer>
+    <script>
+        // Textos de la página (el juego dibuja lo suyo en el canvas, pero el
+        // título, la pista y el pie viven en HTML). El frontend C++ llama a
+        // TTT_setLang cada vez que cambia el idioma del juego, así que la página
+        // acompaña al canvas sin recargar nada.
+        window.TTT_setLang = function (langIndex) {
+            var en = (langIndex === 1);
+            document.documentElement.lang = en ? 'en' : 'es';
+            document.getElementById('ttt-title').textContent = 'Tres en Raya';
+            document.getElementById('ttt-hint').textContent = en
+                ? 'Click a cell to play · Arrow keys + Enter also work'
+                : 'Clic en una celda para jugar · Flechas + Enter también funcionan';
+            document.getElementById('ttt-footer').textContent = en
+                ? 'Compiled to WebAssembly with Emscripten · C++17'
+                : 'Compilado a WebAssembly con Emscripten · C++17';
+        };
+        // Idioma inicial por defecto (español) hasta que el juego arranca.
+        window.TTT_setLang(0);
+        // Lectura/escritura de los ficheros del MEMFS con la API síncrona de
+        // Emscripten (FS.stat/open/read/write/close): en Emscripten 7 ya no
+        // existe FS.readFileSync. El frontend C++ las llama desde EM_ASM para
+        // espejar configuracion.txt e historial.txt en localStorage.
+        window.TTT_fsRead = function (path) {
+            try {
+                var st = Module.FS.stat(path);
+                var buf = new Uint8Array(st.size);
+                var fd = Module.FS.open(path, 'r');
+                Module.FS.read(fd, buf, 0, st.size, 0);
+                Module.FS.close(fd);
+                return new TextDecoder().decode(buf);
+            } catch (e) {
+                return null;
+            }
+        };
+        window.TTT_fsWrite = function (path, text) {
+            try {
+                var buf = new TextEncoder().encode(text);
+                var fd = Module.FS.open(path, 'w');
+                Module.FS.write(fd, buf, 0, buf.length, 0);
+                Module.FS.close(fd);
+                return true;
+            } catch (e) {
+                return false;
+            }
+        };
+        // El canvas es el que está en el DOM: se le pasa a Emscripten antes de
+        // que se cargue el módulo (si no, Module.canvas queda vacío).
+        var Module = { canvas: document.getElementById('canvas') };
+    </script>
+    {{{ SCRIPT }}}
+</body>
+</html>

@@ -1,0 +1,106 @@
+# ============================================================================
+#  Frontend WEB: versión compilada a WebAssembly con Emscripten.
+#  Se compila con:
+#      emcmake cmake -S apps/web -B build/web -DCMAKE_BUILD_TYPE=Release
+#      emmake cmake --build build/web -j4
+#  y queda un index.html autocontenido (más .js y .wasm) en build/web.
+#  Reutiliza las librerías de dominio y el mismo código de dibujo/control que
+#  el frontend SDL (view.cpp, player.cpp), solo cambia el bucle principal, que
+#  Emscripten gestiona con emscripten_set_main_loop.
+# ============================================================================
+cmake_minimum_required(VERSION 3.16)
+project(tresenraya_web LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+add_compile_options(-Wall -Wextra -Wpedantic)
+
+# --- Librerías de dominio (mismas que el resto del proyecto) -----------------
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../libs/domain ${CMAKE_BINARY_DIR}/libs/domain)
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../libs/rng ${CMAKE_BINARY_DIR}/libs/rng)
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../libs/ai ${CMAKE_BINARY_DIR}/libs/ai)
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../libs/game ${CMAKE_BINARY_DIR}/libs/game)
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../libs/record ${CMAKE_BINARY_DIR}/libs/record)
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../libs/sound ${CMAKE_BINARY_DIR}/libs/sound)
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../libs/stats ${CMAKE_BINARY_DIR}/libs/stats)
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../libs/net ${CMAKE_BINARY_DIR}/libs/net)
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../libs/i18n ${CMAKE_BINARY_DIR}/libs/i18n)
+
+# --- SDL2 --------------------------------------------------------------------
+# En Emscripten no hace falta compilar SDL2 a mano: emsdk trae el puerto
+# oficial de SDL2 (-sUSE_SDL=2) con su sdl2-config.cmake en el sysroot, que
+# `find_package(SDL2)` localiza en modo config. En escritorio (por si alguien
+# quiere compilar este frontal con el SDL2 del sistema) vale el fallback de
+# SDL2_STATIC_DIR, igual que en apps/sdl.
+if(EMSCRIPTEN)
+    set(CMAKE_FIND_PACKAGE_PREFER_CONFIG TRUE)
+    find_package(SDL2 REQUIRED)
+else()
+    find_package(SDL2 QUIET)
+
+    if(NOT SDL2_FOUND AND DEFINED ENV{SDL2_STATIC_DIR} AND EXISTS "$ENV{SDL2_STATIC_DIR}/libSDL2.a")
+        set(_sdl2_root "$ENV{SDL2_STATIC_DIR}")
+        add_library(SDL2::SDL2 STATIC IMPORTED)
+        set_target_properties(SDL2::SDL2 PROPERTIES
+            IMPORTED_LOCATION "${_sdl2_root}/libSDL2.a"
+            INTERFACE_INCLUDE_DIRECTORIES "${_sdl2_root}/../include"
+        )
+        add_library(SDL2::SDL2main STATIC IMPORTED)
+        set_target_properties(SDL2::SDL2main PROPERTIES
+            IMPORTED_LOCATION "${_sdl2_root}/libSDL2main.a"
+            INTERFACE_INCLUDE_DIRECTORIES "${_sdl2_root}/../include"
+        )
+        set(SDL2_FOUND TRUE)
+        message(STATUS "SDL2 desde SDL2_STATIC_DIR: ${_sdl2_root}")
+    endif()
+
+    if(NOT SDL2_FOUND)
+        message(FATAL_ERROR "SDL2 no encontrado. Instala libsdl2-dev o setea SDL2_STATIC_DIR.")
+    endif()
+endif()
+
+# --- Ejecutable web ----------------------------------------------------------
+# Reutiliza el dibujo (view.cpp) y el sonido (player.cpp) del frontend SDL:
+# la lógica gráfica es idéntica, solo cambia el bucle de eventos.
+add_executable(tresenraya_web
+    src/main.cpp
+    ../sdl/src/app.cpp
+    ../sdl/src/view.cpp
+    ../sdl/src/gfx.cpp
+    ../sdl/src/font.cpp
+    ../sdl/src/player.cpp
+    ../sdl/src/netplay.cpp
+)
+
+target_include_directories(tresenraya_web PRIVATE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../sdl/src>
+)
+
+target_compile_features(tresenraya_web PRIVATE cxx_std_17)
+target_link_libraries(tresenraya_web PRIVATE
+    domain rng ai game record sound stats net i18n
+    SDL2::SDL2 SDL2::SDL2main
+)
+
+if(EMSCRIPTEN)
+    # Emscripten: tamaño reducido, memoria creciente y bucle principal propio.
+    # El ejecutable se nombra .html para que el enlazador genere la página
+    # (tresenraya_web.html + .js + .wasm) en vez de solo el módulo .js, y el
+    # shell HTML se pasa para maquetar el canvas.
+    # OUTPUT_NAME index: la página queda como index.html (raíz de GitHub Pages)
+    # junto a index.js e index.wasm.
+    set_target_properties(tresenraya_web PROPERTIES OUTPUT_NAME "index" SUFFIX ".html")
+    # EM_ASM() sin argumentos variádicos avisa en C++17 (-Wvariadic-macro-arguments-omitted)
+    # y usa identificadores con '$' que clang marca con -Wpedantic.
+    target_compile_options(tresenraya_web PRIVATE -O2 -Wno-dollar-in-identifier-extension
+                                                       -Wno-variadic-macro-arguments-omitted)
+    target_link_options(tresenraya_web PRIVATE
+        -sASSERTIONS=0
+        --shell-file=${CMAKE_CURRENT_SOURCE_DIR}/shell.html
+        -sALLOW_MEMORY_GROWTH=1
+        # Module.FS se usa desde EM_ASM (persistencia en localStorage): sin
+        # exportarlo, Module.FS es undefined y el guardado se pierde en silencio.
+        -sEXPORTED_RUNTIME_METHODS=FS
+    )
+endif()

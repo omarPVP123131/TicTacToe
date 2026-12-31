@@ -1,0 +1,361 @@
+// ============================================================================
+//  test_flujo.cpp — prueba del CONTROLADOR de la interfaz (app.hpp), sin
+//  ventana: se juega una partida completa contra la IA, se deshace, se pide
+//  revancha, se miran las estadísticas y se cambia la configuración. Así se
+//  cubre el código que une la lógica (libs/*) con la interfaz (view.cpp), que
+//  no lo cubren las pruebas de librería.
+//
+//  Necesita SDL2 (el controlador usa SDL_Event/SDL_Renderer): solo se compila
+//  cuando SDL2 está disponible.
+// ============================================================================
+#include <SDL.h>
+
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <cmath>
+#include <string>
+
+#include "app.hpp"
+#include "domain/board.hpp"
+#include "i18n/i18n.hpp"
+#include "game/session.hpp"
+#include "ui.hpp"
+#include "viewport.hpp"
+
+namespace {
+
+int g_checks = 0;
+int g_fails = 0;
+
+#define CHECK(cond, msg)                              \
+    do {                                              \
+        ++g_checks;                                   \
+        if (!(cond)) {                                \
+            ++g_fails;                                \
+            std::printf("  FALLO: %s\n", msg);        \
+        }                                             \
+    } while (0)
+
+}  // namespace
+
+int main() {
+    (void)SDL_Init(SDL_INIT_AUDIO);  // si no hay audio, el juego sigue igual
+
+    const std::string hist_path = "flujo_historial.txt";
+    std::remove(hist_path.c_str());
+
+    app::App app;
+    app.use_config_file = false;
+    app.history_path = hist_path;
+    app.init();
+
+    CHECK(app.ui.screen == ui::Screen::Menu, "arranca en el menú");
+    CHECK(app.game.board().side() == 3 && app.game.board().win_length() == 3,
+          "tablero por defecto 3×3·K3");
+
+    // --- 1) Modo contra la IA ------------------------------------------------
+    app.ui.level_index = 1;  // Normal
+    app.ui.hover = ui::kHoverVsAi;
+    app.activate_hover(100);
+    CHECK(app.ui.screen == ui::Screen::Playing, "«1 jugador» abre la partida");
+    CHECK(app.vs_ai, "modo contra la IA activo");
+
+    // La X juega el centro; la máquina responde tras su pausa de 300 ms.
+    CHECK(app.try_play_cell(4, 200), "la X juega el centro");
+    CHECK(app.game.history().size() == 1, "una jugada en el historial");
+    for (std::uint32_t t = 216; t < 1400; t += 16) app.update(t);
+    CHECK(app.game.history().size() == 2, "la máquina respondió");
+    CHECK(app.game.board().at(4) == domain::PLAYER_X, "la X está en el centro");
+    CHECK(app.game.turn() == domain::PLAYER_X, "el turno vuelve a la X");
+
+    // --- 2) Deshacer quita la respuesta y la jugada del humano --------------
+    app.ui.hover = ui::kHoverUndo;
+    app.undo_move(1400);
+    CHECK(app.game.history().empty(), "deshacer deja el tablero vacío");
+    CHECK(app.game.turn() == domain::PLAYER_X, "el turno vuelve a la X tras deshacer");
+
+    // --- 3) Partida completa contra la IA hasta el final ----------------------
+    // Pasos de 64 ms: la pausa de 300 ms de la máquina se cumple en 5 frames.
+    int guard = 0;
+    while (guard++ < 200) {
+        app.update(app.ui.anim_now + 64);
+        if (app.ui.screen != ui::Screen::Playing) break;
+        if (app.is_machine_turn()) continue;  // la máquina mueve dentro de update
+        int cell = -1;
+        for (int i = 0; i < app.game.board().cell_count(); ++i) {
+            if (app.game.board().is_free(i)) {
+                cell = i;
+                break;
+            }
+        }
+        if (cell >= 0) app.try_play_cell(cell, app.ui.anim_now + 64);
+    }
+    CHECK(app.game.is_over(), "la partida terminó");
+    CHECK(app.ui.screen == ui::Screen::Result, "pantalla de resultado");
+    CHECK(app.ui.score_x + app.ui.score_o + app.ui.draws == 1, "el marcador suma 1");
+
+    // --- 4) Estadísticas e historial -----------------------------------------
+    app.open_stats(2000);
+    CHECK(app.ui.screen == ui::Screen::Stats, "pantalla de estadísticas");
+    const std::uint64_t total = app.ui.stats_easy_w + app.ui.stats_easy_l + app.ui.stats_easy_d +
+                                app.ui.stats_normal_w + app.ui.stats_normal_l +
+                                app.ui.stats_normal_d + app.ui.stats_inv_w + app.ui.stats_inv_l +
+                                app.ui.stats_inv_d;
+    CHECK(total == 1, "una partida registrada en el historial");
+    CHECK(!app.ui.recent.empty(), "lista de últimas partidas rellenada");
+    CHECK(std::ifstream(hist_path).good(), "historial.txt guardado en disco");
+    app.back_from_overlay(2100);
+    CHECK(app.ui.screen == ui::Screen::Result, "volver de estadísticas al resultado");
+
+    // --- 5) Revancha: tablero vacío -------------------------------------------
+    app.new_round(2200);
+    CHECK(app.ui.screen == ui::Screen::Playing, "revancha abre la partida");
+    CHECK(app.game.history().empty(), "revancha deja el tablero vacío");
+    CHECK(app.game.turn() == domain::PLAYER_X, "la X abre la revancha");
+
+    // --- 6) Configuración: tema, tablero y K ----------------------------------
+    app.open_settings(2300);
+    CHECK(app.ui.screen == ui::Screen::Settings, "pantalla de configuración");
+    app.ui.hover = ui::kHoverSetBase - 0 * 10 - 1;  // TEMA → CLARO
+    app.activate_hover(2400);
+    CHECK(app.ui.settings.theme == ui::kThemeLight, "tema claro seleccionado");
+    app.ui.hover = ui::kHoverSetBase - 6 * 10 - 1;  // TABLERO → 4
+    app.activate_hover(2500);
+    CHECK(app.ui.settings.side == 4, "tablero 4×4 seleccionado");
+    CHECK(app.game.board().side() == 4, "el tablero en curso cambia a 4×4");
+    app.ui.hover = ui::kHoverSetBase - 7 * 10 - 0;  // K → 3
+    app.activate_hover(2600);
+    CHECK(app.ui.settings.k == 3 && app.game.board().win_length() == 3, "K=3 con 4×4");
+    app.ui.hover = ui::kHoverSetBase - 6 * 10 - 0;  // TABLERO → 3
+    app.activate_hover(2700);
+    CHECK(app.ui.settings.side == 3 && app.ui.settings.k == 3, "volver a 3×3·K3");
+    app.ui.hover = ui::kHoverSettingsBack;
+    app.activate_hover(2800);
+    CHECK(app.ui.screen == ui::Screen::Playing, "volver a la partida");
+
+    // --- 7) Menú y modo dos jugadores -----------------------------------------
+    app.go_menu(2900);
+    CHECK(app.ui.screen == ui::Screen::Menu, "menú");
+    app.ui.hover = ui::kHoverTwoPlayers;
+    app.activate_hover(3000);
+    CHECK(app.ui.screen == ui::Screen::Playing && !app.vs_ai, "modo 2 jugadores");
+    CHECK(app.try_play_cell(0, 3100), "la X juega");
+    CHECK(app.try_play_cell(1, 3200), "la O juega");
+    CHECK(app.game.board().at(0) == domain::PLAYER_X, "la X quedó en la celda 0");
+    CHECK(app.game.board().at(1) == domain::PLAYER_O, "la O quedó en la celda 1");
+
+    // --- 8) Ajustes rápidos del menú -------------------------------------------
+    app.go_menu(3300);
+    app.ui.hover = ui::kHoverQuickBoard - 1;  // preajuste 4×4·K4
+    app.activate_hover(3400);
+    CHECK(app.ui.settings.side == 4 && app.ui.settings.k == 4, "preajuste 4×4·K4 del menú");
+    app.ui.hover = ui::kHoverQuickLevel - 0;  // nivel fácil
+    app.activate_hover(3500);
+    CHECK(app.ui.level_index == 0 && app.engine.level() == ai::Level::Easy, "nivel fácil");
+
+    // --- 9) Navegación por teclado (foco) ---------------------------------------
+    app.ui.hover = ui::hover_id_at(ui::Screen::Menu, 3, 280, 200);  // «1 jugador»
+    CHECK(app.ui.hover == ui::kHoverVsAi, "hover calculado con las coordenadas");
+    const int next = app.hover_focus_next(1);
+    CHECK(next == ui::kHoverTwoPlayers, "el foco baja al siguiente botón");
+
+    // --- 10) Eventos de ratón y teclado de verdad ------------------------------
+    SDL_Event click{};
+    click.type = SDL_MOUSEBUTTONDOWN;
+    click.button.button = SDL_BUTTON_LEFT;
+    click.button.x = 280;
+    click.button.y = 306;  // centro del botón «2 jugadores»
+    app.handle_event(click);
+    CHECK(app.ui.hover == ui::kHoverTwoPlayers, "el clic actualiza el hover");
+    SDL_Event release = click;
+    release.type = SDL_MOUSEBUTTONUP;
+    app.handle_event(release);
+    CHECK(app.ui.screen == ui::Screen::Playing && !app.vs_ai,
+          "soltar el clic sobre el botón lo activa");
+
+    // ESC vuelve al menú; las flechas + Enter juegan sin ratón.
+    SDL_Event esc{};
+    esc.type = SDL_KEYDOWN;
+    esc.key.keysym.sym = SDLK_ESCAPE;
+    app.handle_event(esc);
+    CHECK(app.ui.screen == ui::Screen::Menu, "ESC vuelve al menú");
+
+    app.ui.hover = app.hover_focus_next(1);
+    CHECK(app.ui.hover == ui::kHoverVsAi, "el foco empieza en «1 jugador»");
+    SDL_Event enter = esc;
+    enter.key.keysym.sym = SDLK_RETURN;
+    app.handle_event(enter);
+    CHECK(app.ui.screen == ui::Screen::Playing && app.vs_ai,
+          "Enter activa el botón enfocado");
+
+    // Teclado en partida: «n» empieza una ronda nueva.
+    CHECK(app.try_play_cell(0, 4000), "la X juega la celda 0");
+    SDL_Event key_n = esc;
+    key_n.key.keysym.sym = SDLK_n;
+    app.handle_event(key_n);
+    CHECK(app.game.history().empty(), "la tecla N reinicia la ronda");
+
+    // --- 11) Guardar y cargar la configuración (configuracion.txt) -------------
+    {
+        const std::string cfg = "flujo_config.txt";
+        std::remove(cfg.c_str());
+        app::App a;
+        a.use_config_file = true;
+        a.settings_path = cfg;
+        a.history_path = hist_path;
+        a.init();
+        a.ui.settings.theme = ui::kThemeRetro;
+        a.ui.settings.side = 5;
+        a.ui.settings.k = 4;
+        a.ui.settings.quality = 0;
+        a.ui.settings.sound = false;
+        a.ui.level_index = 0;
+        a.save_settings();
+        a.shutdown();
+
+        app::App b;
+        b.use_config_file = true;
+        b.settings_path = cfg;
+        b.history_path = hist_path;
+        b.init();
+        CHECK(b.ui.settings.theme == ui::kThemeRetro, "tema retro guardado y cargado");
+        CHECK(b.ui.settings.side == 5 && b.ui.settings.k == 4, "tablero 5×5·K4 guardado");
+        CHECK(b.ui.settings.quality == 0, "calidad normal guardada");
+        CHECK(!b.ui.settings.sound, "sonido desactivado guardado");
+        CHECK(b.ui.level_index == 0, "nivel fácil guardado");
+        CHECK(b.game.board().side() == 5, "el tablero arranca con lo guardado");
+        b.shutdown();
+        std::remove(cfg.c_str());
+
+        // Claves en inglés: el archivo nuevo usa "theme", "board", "k"... y las
+        // claves antiguas en español siguen leyéndose (compatibilidad).
+        {
+            std::ofstream legacy(cfg);
+            legacy << "# configuracion.txt de una version previa\n"
+                   << "tema=1\n"
+                   << "tablero=4\n"
+                   << "k=3\n"
+                   << "sonido=0\n"
+                   << "idioma=1\n";
+        }
+        app::App c;
+        c.use_config_file = true;
+        c.settings_path = cfg;
+        c.history_path = hist_path;
+        c.init();
+        CHECK(c.ui.settings.theme == ui::kThemeLight, "claves en español antiguas: tema");
+        CHECK(c.ui.settings.side == 4 && c.ui.settings.k == 3, "claves antiguas: tablero y k");
+        CHECK(!c.ui.settings.sound, "claves antiguas: sonido");
+        CHECK(i18n::language() == i18n::Language::English, "claves antiguas: idioma");
+        c.shutdown();
+        std::remove(cfg.c_str());
+        i18n::set_language(i18n::Language::Spanish);
+    }
+
+    // --- 12) Geometría de ventana: letterbox y coordenadas de ratón ----------
+    {
+        const viewport::Rect full = viewport::letterbox(ui::kScreenWidth, ui::kScreenHeight);
+        CHECK(full.x == 0 && full.y == 0 && full.w == ui::kScreenWidth &&
+                  full.h == ui::kScreenHeight, "ventana 1:1 sin bandas");
+
+        const viewport::Rect wide = viewport::letterbox(1280, 720);
+        CHECK(wide.h == 720 && wide.w > 0 && wide.w < 1280, "16:9 se ajusta a lo alto");
+        CHECK(wide.x > 0 && wide.y == 0, "bandas negras solo a los lados");
+        CHECK(std::abs(static_cast<long>(wide.w) * ui::kScreenHeight -
+                       static_cast<long>(wide.h) * ui::kScreenWidth) <= 4000,
+              "la proporción se mantiene (sin deformar)");
+
+        // Ventana exactamente al doble: la escena ocupa 1120x1560 centrada.
+        const viewport::Rect x2 = viewport::letterbox(1122, 1560);
+        CHECK(x2.w == ui::kScreenWidth * 2 && x2.h == ui::kScreenHeight * 2,
+              "2x ocupa el doble de lado");
+        int lx = 0, ly = 0;
+        viewport::to_logical(x2.x + x2.w / 2, x2.y + x2.h / 2, x2, lx, ly);
+        CHECK(lx == ui::kScreenWidth / 2 && ly == ui::kScreenHeight / 2,
+              "el centro de la ventana cae en el centro de la escena");
+        viewport::to_logical(x2.x, x2.y, x2, lx, ly);
+        CHECK(lx == 0 && ly == 0, "la esquina de la escena cae en (0,0)");
+        viewport::to_logical(0, 0, x2, lx, ly);  // banda negra
+        CHECK(lx == 0 && ly == 0, "clic en la banda se recorta al borde");
+        viewport::to_logical(1279, 719, wide, lx, ly);
+        CHECK(lx == ui::kScreenWidth - 1 && ly == ui::kScreenHeight - 1,
+              "clic fuera recorta al borde opuesto");
+        viewport::to_logical(wide.x + wide.w / 2, wide.y + wide.h / 2, wide, lx, ly);
+        CHECK(std::abs(lx - ui::kScreenWidth / 2) <= 1 &&
+                  std::abs(ly - ui::kScreenHeight / 2) <= 1,
+              "el centro de un 16:9 cae en el centro (±1 px de redondeo)");
+    }
+
+    // --- 13) Idioma: botón ES/EN, ajuste de configuración, tecla L y guardado --
+    {
+        i18n::set_language(i18n::Language::Spanish);
+        CHECK(std::strcmp(i18n::t("menu.level"), "NIVEL") == 0, "idioma inicial: español");
+
+        // Botón de la esquina (kHoverLanguage) en el menú: pasa a inglés.
+        app.ui.screen = ui::Screen::Menu;
+        app.ui.hover = ui::kHoverLanguage;
+        app.activate_hover(2000);
+        CHECK(i18n::language() == i18n::Language::English, "el botón ES/EN pasa a inglés");
+        CHECK(app.ui.settings.language == 1, "el ajuste de idioma queda en inglés");
+        CHECK(std::strcmp(i18n::t("menu.level"), "LEVEL") == 0, "los textos salen en inglés");
+        CHECK(std::strcmp(i18n::t("playing.turn_you"), "YOUR TURN") == 0, "textos de partida en inglés");
+
+        // Fila 8 de la configuración (IDIOMA): vuelve al español.
+        app.ui.screen = ui::Screen::Settings;
+        app.ui.hover = ui::kHoverSetBase - 8 * 10 - 0;  // fila 8, columna 0 (ESPAÑOL)
+        app.activate_hover(2100);
+        CHECK(i18n::language() == i18n::Language::Spanish, "la fila de idioma vuelve al español");
+        CHECK(app.ui.settings.language == 0, "el ajuste de idioma vuelve a 0");
+        CHECK(std::strcmp(i18n::t("settings.language"), "IDIOMA") == 0, "textos de nuevo en español");
+
+        // Tecla L (SDL_KEYDOWN) en el menú: alterna a inglés.
+        SDL_Event ev{};
+        ev.type = SDL_KEYDOWN;
+        ev.key.keysym.sym = SDLK_l;
+        app.ui.screen = ui::Screen::Menu;
+        app.handle_event(ev);
+        CHECK(i18n::language() == i18n::Language::English, "la tecla L pasa a inglés");
+        app.handle_event(ev);
+        CHECK(i18n::language() == i18n::Language::Spanish, "la tecla L vuelve al español");
+
+        // La geometría de la fila de idioma existe y las píldoras no se salen.
+        const SDL_Rect pill = ui::settings_pill(8, 0, 2);
+        CHECK(pill.x >= 40 && pill.x + pill.w <= ui::kScreenWidth - 40, "píldora de idioma dentro de la pantalla");
+        CHECK(ui::hover_id_at(ui::Screen::Settings, 3, pill.x + 4, pill.y + 4) == ui::kHoverSetBase - 8 * 10 - 0,
+              "el hover de la fila de idioma devuelve su id");
+        CHECK(ui::hover_id_at(ui::Screen::Menu, 3, ui::language_icon_rect().x + 4,
+                              ui::language_icon_rect().y + 4) == ui::kHoverLanguage,
+              "el botón de idioma del menú responde al hover");
+
+        // Persistencia: el idioma se guarda en configuracion.txt y se recarga.
+        const std::string cfg = "flujo_idioma.txt";
+        std::remove(cfg.c_str());
+        {
+            app::App a;
+            a.use_config_file = true;
+            a.settings_path = cfg;
+            a.history_path = hist_path;
+            a.init();
+            a.ui.settings.language = 1;
+            i18n::set_language(i18n::Language::English);
+            a.save_settings();
+            a.shutdown();
+            app::App b;
+            b.use_config_file = true;
+            b.settings_path = cfg;
+            b.history_path = hist_path;
+            b.init();
+            CHECK(b.ui.settings.language == 1, "idioma inglés guardado en configuracion.txt");
+            CHECK(i18n::language() == i18n::Language::English, "idioma recargado en la librería i18n");
+            b.shutdown();
+        }
+        std::remove(cfg.c_str());
+        i18n::set_language(i18n::Language::Spanish);
+    }
+
+    app.shutdown();
+    std::remove(hist_path.c_str());
+    std::printf("==== FLUJO UI: %d comprobaciones, %d fallos ====\n", g_checks, g_fails);
+    return g_fails == 0 ? 0 : 1;
+}

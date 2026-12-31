@@ -1,0 +1,98 @@
+// ============================================================================
+//  app.hpp — CONTROLADOR de la aplicación (compartido por SDL y Web).
+//  Estado de la aplicación, máquina de pantallas, entrada (ratón/teclado),
+//  turnos de la IA, red (netplay), historial y ajustes. No dibuja ni abre
+//  ventanas: el frontend (main.cpp de SDL o el bucle de Emscripten) llama a
+//  handle_event / update / render. Así el juego es idéntico en escritorio y
+//  en el navegador.
+// ============================================================================
+#pragma once
+
+#include <SDL.h>
+
+#include <cstdint>
+#include <string>
+
+#include "ai/engine.hpp"
+#include "game/session.hpp"
+#include "i18n/i18n.hpp"
+#include "net/lan.hpp"
+#include "netplay.hpp"
+#include "player.hpp"
+#include "stats/history.hpp"
+#include "ui.hpp"
+
+namespace app {
+
+struct App {
+    // --- Estado ---
+    ui::UiState ui;
+    game::Session game;
+    ai::Engine engine{ai::Level::Invincible, 0x5eedULL};
+    stats::History history;
+    player::SoundPlayer sfx;
+    netplay::Netplay net;
+
+    bool vs_ai = true;          // true = contra la máquina (el humano es la X)
+    bool quit = false;
+    bool use_config_file = true;  // lee/guarda configuracion.txt
+    bool think_pending = false;   // la máquina "piensa" (pausa de UX)
+    std::uint32_t think_start = 0;
+
+    // --- Red (LAN) ---
+    std::uint16_t net_port = net::kDefaultPort;
+    std::string join_host;                  // IP del rival (vacío = broadcast)
+    std::uint16_t join_port = net::kDefaultPort;
+
+    // --- Rutas de datos ---
+    std::string history_path = "historial.txt";
+    std::string settings_path = "configuracion.txt";
+
+    // --- Piloto automático (pruebas de CI: juega solo contra otra instancia) ---
+    bool autopilot = false;
+    int autopilot_state = 0;
+    int autopilot_rounds = 0;
+    int autopilot_target = 3;
+
+    // --- Ciclo de vida ---
+    void init();
+    void shutdown();
+    void handle_event(const SDL_Event& ev);
+    void update(std::uint32_t now);
+    void render(SDL_Renderer* renderer);
+
+    // --- Acciones (las usan los eventos, los botones y el piloto automático) ---
+    bool try_play_cell(int cell, std::uint32_t now);
+    void activate_hover(std::uint32_t now);
+    void start_game(int mode, std::uint32_t now);  // 0 vs IA, 1 dos jugadores, 2 online
+    void new_round(std::uint32_t now);
+    void undo_move(std::uint32_t now);
+    void go_menu(std::uint32_t now);
+    void open_stats(std::uint32_t now);
+    void open_settings(std::uint32_t now);
+    void back_from_overlay(std::uint32_t now);
+    void toggle_sound();
+    void toggle_language();       // español ↔ inglés en caliente
+    void set_hover(int id);
+
+    // --- Ajustes ---
+    void load_settings();
+    void save_settings();
+    void refresh_stats();
+
+    // --- Consulta ---
+    [[nodiscard]] bool is_machine_turn() const;
+    [[nodiscard]] bool is_my_turn() const;
+    [[nodiscard]] int hover_focus_next(int delta);  // navegación por teclado
+
+private:
+    void on_round_over(std::uint32_t now);
+    void apply_setting_row(int row, int col);
+    void apply_preset(int col);
+    void handle_key(SDL_Keycode key, std::uint32_t now);
+    void mark_local_move(int cell, domain::Player player, std::uint32_t now);
+    void autopilot_step(std::uint32_t now);
+    int autopilot_choose_cell() const;
+};
+
+}  // namespace app

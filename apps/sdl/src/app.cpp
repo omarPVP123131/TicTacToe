@@ -1,0 +1,937 @@
+// ============================================================================
+//  app.cpp — implementación del controlador (app.hpp).
+//  Traduce eventos y tiempo en acciones: pantallas, jugadas, turnos de la IA,
+//  red (netplay), historial y configuración. No sabe dibujar ni abrir ventanas.
+// ============================================================================
+#include "app.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <ctime>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "domain/board.hpp"
+#include "i18n/i18n.hpp"
+#include "sound/synth.hpp"
+#include "view.hpp"
+
+namespace app {
+
+namespace {
+
+// Pausa de UX antes de que la máquina mueva (para que se lea "piensa...").
+constexpr std::uint32_t kThinkMs = 300;
+
+ai::Level level_from_index(int index) {
+    if (index == 0) return ai::Level::Easy;
+    if (index == 1) return ai::Level::Normal;
+    return ai::Level::Invincible;
+}
+
+// Fecha actual en formato YYYY-MM-DD, fijada aquí para el historial.
+std::string today_date() {
+    const std::time_t t = std::time(nullptr);
+    std::tm tm{};
+#if defined(_WIN32)
+    localtime_s(&tm, &t);
+#else
+    localtime_r(&t, &tm);
+#endif
+    char buf[16];
+    std::strftime(buf, sizeof(buf), "%Y-%m-%d", &tm);
+    return std::string(buf);
+}
+
+// Recorta espacios en blanco de una cadena.
+std::string trim(const std::string& s) {
+    std::size_t a = 0;
+    std::size_t b = s.size();
+    while (a < b && std::isspace(static_cast<unsigned char>(s[a]))) ++a;
+    while (b > a && std::isspace(static_cast<unsigned char>(s[b - 1]))) --b;
+    return s.substr(a, b - a);
+}
+
+}  // namespace
+
+// ----------------------------------------------------------------------------
+//  Ciclo de vida
+// ----------------------------------------------------------------------------
+void App::init() {
+    load_settings();
+    engine.set_level(level_from_index(ui.level_index));
+
+    sfx.open();
+    sfx.set_enabled(ui.settings.sound);
+
+    if (!history.load(history_path)) history = stats::History();
+    refresh_stats();
+
+    game = game::Session(domain::PLAYER_X, ui.settings.side, ui.settings.k);
+    ui.screen = ui::Screen::Menu;
+    ui.screen_time = 0;
+    ui.anim_now = 0;
+    ui.hover = ui::kHoverNone;
+}
+
+void App::shutdown() {
+    // Manda BYE al rival (si había partida) y cierra el socket: el otro lado
+    // vuelve al menú en vez de quedarse esperando una jugada que no llega.
+    net.shutdown();
+    sfx.close();
+}
+
+// ----------------------------------------------------------------------------
+//  Ajustes (configuracion.txt)
+// ----------------------------------------------------------------------------
+void App::load_settings() {
+    ui.settings = ui::Settings{};
+    ui.level_index = 2;
+    if (!use_config_file) return;
+
+    std::ifstream in(settings_path);
+    if (!in) return;  // sin archivo: valores por defecto
+
+    std::string line;
+    while (std::getline(in, line)) {
+        const std::string t = trim(line);
+        if (t.empty() || t[0] == '#') continue;
+        const std::size_t eq = t.find('=');
+        if (eq == std::string::npos) continue;
+        const std::string key = trim(t.substr(0, eq));
+        const std::string val = trim(t.substr(eq + 1));
+        const int n = std::atoi(val.c_str());
+        // Claves en inglés (las que se escriben) y, por compatibilidad, las
+        // antiguas en español: así un configuracion.txt de una versión previa
+        // sigue cargando sin cambios.
+        if (key == "theme" || key == "tema") ui.settings.theme = std::clamp(n, 0, ui::kThemeCount - 1);
+        else if (key == "background" || key == "fondo") ui.settings.background = (n != 0);
+        else if (key == "animations" || key == "animaciones") ui.settings.animations = (n != 0);
+        else if (key == "quality" || key == "calidad") ui.settings.quality = (n == 0) ? 0 : 1;
+        else if (key == "nodes" || key == "nodos") ui.settings.show_nodes = (n != 0);
+        else if (key == "sound" || key == "sonido") ui.settings.sound = (n != 0);
+        else if (key == "board" || key == "tablero") ui.settings.side = n;
+        else if (key == "k") ui.settings.k = n;
+        else if (key == "level" || key == "nivel") ui.level_index = std::clamp(n, 0, 2);
+        else if (key == "language" || key == "idioma")
+            ui.settings.language = std::clamp(n, 0, i18n::kLanguageCount - 1);
+    }
+    // El idioma es estado global de la librería i18n: se fija al cargar.
+    i18n::set_language(ui.settings.language == 1 ? i18n::Language::English
+                                                 : i18n::Language::Spanish);
+    // Saneamiento: el tablero es N×N con K en línea y K nunca supera N.
+    ui.settings.side = std::clamp(ui.settings.side, 3, 5);
+    if (ui.settings.k > ui.settings.side) ui.settings.k = ui.settings.side;
+    if (ui.settings.k < 3) ui.settings.k = 3;
+}
+
+void App::save_settings() {
+    if (!use_config_file) return;
+    std::ofstream out(settings_path);
+    if (!out) return;
+    const ui::Settings& s = ui.settings;
+    out << "# Configuración de Tres en Raya (se guarda sola)\n"
+        << "theme=" << s.theme << '\n'
+        << "background=" << (s.background ? 1 : 0) << '\n'
+        << "animations=" << (s.animations ? 1 : 0) << '\n'
+        << "quality=" << (s.quality > 0 ? 1 : 0) << '\n'
+        << "nodes=" << (s.show_nodes ? 1 : 0) << '\n'
+        << "sound=" << (s.sound ? 1 : 0) << '\n'
+        << "board=" << s.side << '\n'
+        << "k=" << s.k << '\n'
+        << "level=" << ui.level_index << '\n'
+        << "language=" << s.language << '\n';
+}
+
+void App::refresh_stats() {
+    const auto fill = [this](ai::Level lv, std::uint64_t& w, std::uint64_t& l,
+                             std::uint64_t& d) {
+        const stats::LevelStats s = history.stats_for(lv);
+        w = s.wins;
+        l = s.losses;
+        d = s.draws;
+    };
+    fill(ai::Level::Easy, ui.stats_easy_w, ui.stats_easy_l, ui.stats_easy_d);
+    fill(ai::Level::Normal, ui.stats_normal_w, ui.stats_normal_l, ui.stats_normal_d);
+    fill(ai::Level::Invincible, ui.stats_inv_w, ui.stats_inv_l, ui.stats_inv_d);
+
+    // Últimas 4 partidas, de la más antigua a la más reciente.
+    ui.recent.clear();
+    const auto& entries = history.entries();
+    const std::size_t first = entries.size() > 4 ? entries.size() - 4 : 0;
+    for (std::size_t i = first; i < entries.size(); ++i) {
+        const stats::GameResult& e = entries[i];
+        const char* tag = e.result == stats::Result::XWins
+                              ? i18n::t("stats.result_win")
+                              : (e.result == stats::Result::OWins ? i18n::t("stats.result_loss")
+                                                                 : i18n::t("stats.result_draw"));
+        const char* lvl = e.level == ai::Level::Easy
+                              ? i18n::t("level.easy")
+                              : (e.level == ai::Level::Normal ? i18n::t("level.normal")
+                                                              : i18n::t("level.invincible"));
+        ui.recent.push_back(e.date + "  " + tag + "  " + lvl);
+    }
+}
+
+// ----------------------------------------------------------------------------
+//  Consulta
+// ----------------------------------------------------------------------------
+bool App::is_machine_turn() const {
+    return vs_ai && !ui.online && !game.is_over() && game.turn() == domain::PLAYER_O;
+}
+
+bool App::is_my_turn() const {
+    if (ui.online) {
+        return ui.online_ready && !game.is_over() &&
+               game.turn() == static_cast<domain::Player>(ui.my_role);
+    }
+    return !game.is_over() && game.turn() == domain::PLAYER_X;
+}
+
+void App::set_hover(int id) {
+    if (id != ui.hover) ui.hover = id;
+}
+
+// ----------------------------------------------------------------------------
+//  Acciones
+// ----------------------------------------------------------------------------
+void App::mark_local_move(int cell, domain::Player player, std::uint32_t now) {
+    ui.last_move_cell = cell;
+    ui.last_move_time = now;
+    ui.last_move_player = static_cast<int>(player);
+}
+
+bool App::try_play_cell(int cell, std::uint32_t now) {
+    if (ui.screen != ui::Screen::Playing) return false;
+    if (game.is_over()) return false;
+    if (cell < 0 || cell >= game.board().cell_count()) return false;
+    if (is_machine_turn()) return false;
+    if (ui.online) {
+        if (!ui.online_ready || !net.is_online()) return false;
+        if (game.turn() != static_cast<domain::Player>(ui.my_role)) return false;
+    }
+
+    const domain::Player player = game.turn();  // turno actual antes de jugar
+    if (!game.play(cell)) return false;
+    mark_local_move(cell, player, now);
+    if (ui.online) (void)net.send_move(cell);  // el rival juega su turno
+    sfx.play(sound::tick());
+    return true;
+}
+
+void App::start_game(int mode, std::uint32_t now) {
+    // Limpiar cualquier sesión anterior (por ejemplo, una partida online).
+    if (ui.online) {
+        net.shutdown();
+        ui.online = false;
+        ui.online_ready = false;
+        ui.online_joining = false;
+        ui.peer.clear();
+    }
+    ui.status.clear();
+    ui.status_tone = 0;
+    ui.score_x = ui.score_o = ui.draws = 0;
+    ui.win_time = -1;
+    ui.last_move_cell = -1;
+    ui.last_move_player = ' ';
+    think_pending = false;
+    ui.machine_thinking = false;
+    ui.nodes_searched = 0;
+    ui.hover = ui::kHoverNone;
+    vs_ai = (mode == 0);
+    game = game::Session(domain::PLAYER_X, ui.settings.side, ui.settings.k);
+    engine.set_level(level_from_index(ui.level_index));
+    engine.reset_nodes();
+
+    if (mode == 2) {
+#ifdef __EMSCRIPTEN__
+        // El navegador no tiene sockets UDP: el modo online no aplica aquí.
+        ui.status = i18n::t("online.browser");
+        ui.status_tone = 2;
+        sfx.play(sound::click());
+        return;  // nos quedamos en el menú
+#else
+        if (!net.start(net_port, join_host, join_port)) {
+            // Puerto ocupado u otro fallo de red: se explica y se vuelve al menú.
+            ui.status = std::string(i18n::t("online.no_port")) + std::to_string(net_port);
+            ui.status_tone = 2;
+            sfx.play(sound::click());
+            return;
+        }
+        ui.online = true;
+        ui.online_ready = false;
+        ui.online_joining = true;
+        ui.my_role = 'X';
+        ui.status = net.has_join() ? (std::string(i18n::t("online.connecting")) + join_host + "...")
+                                   : std::string(i18n::t("online.searching"));
+        ui.status_tone = 2;
+#endif
+    }
+
+    ui.screen = ui::Screen::Playing;
+    ui.screen_time = now;
+    sfx.play(sound::click());
+}
+
+void App::new_round(std::uint32_t now) {
+    if (ui.online) {
+        // Revancha online: ambos tableros vuelven a vacío y la X abre; no hace
+        // falta mensaje (los dos reinician igual). Si aún no hay rival, se
+        // espera tal cual.
+        if (net.is_online() && ui.online_ready) {
+            net.restart_round(game);
+            ui.win_time = -1;
+            ui.last_move_cell = -1;
+            ui.last_move_player = ' ';
+            ui.status.clear();
+            ui.status_tone = 1;
+            ui.hover = ui::kHoverNone;
+            ui.screen = ui::Screen::Playing;
+            ui.screen_time = now;
+            sfx.play(sound::click());
+        }
+        return;
+    }
+    game = game::Session(domain::PLAYER_X, ui.settings.side, ui.settings.k);
+    ui.win_time = -1;
+    ui.last_move_cell = -1;
+    ui.last_move_player = ' ';
+    think_pending = false;
+    ui.machine_thinking = false;
+    ui.nodes_searched = 0;
+    ui.hover = ui::kHoverNone;
+    ui.screen = ui::Screen::Playing;
+    ui.screen_time = now;
+    sfx.play(sound::click());
+}
+
+void App::undo_move(std::uint32_t now) {
+    (void)now;
+    if (ui.online) return;  // no se deshace en partida online
+    if (ui.screen != ui::Screen::Playing || game.history().empty()) return;
+    // Contra la máquina se quitan dos jugadas (la respuesta y la nuestra) para
+    // que el turno vuelva al humano; en 2 jugadores, solo una.
+    if (vs_ai && game.history().back().player == domain::PLAYER_O) (void)game.undo();
+    if (!game.history().empty()) (void)game.undo();
+    ui.last_move_cell = -1;
+    ui.last_move_player = ' ';
+    ui.win_time = -1;
+    think_pending = false;
+    ui.machine_thinking = false;
+    sfx.play(sound::click());
+}
+
+void App::go_menu(std::uint32_t now) {
+    if (ui.online) {
+        net.shutdown();  // manda BYE al rival y cierra el socket
+        ui.online = false;
+        ui.online_ready = false;
+        ui.online_joining = false;
+        ui.peer.clear();
+    }
+    ui.status.clear();
+    ui.status_tone = 0;
+    ui.hover = ui::kHoverNone;
+    ui.machine_thinking = false;
+    think_pending = false;
+    ui.win_time = -1;
+    ui.last_move_cell = -1;
+    ui.last_move_player = ' ';
+    game = game::Session(domain::PLAYER_X, ui.settings.side, ui.settings.k);
+    ui.screen = ui::Screen::Menu;
+    ui.screen_time = now;
+    refresh_stats();
+    sfx.play(sound::click());
+}
+
+void App::open_stats(std::uint32_t now) {
+    refresh_stats();
+    ui.previous = ui.screen;
+    ui.screen = ui::Screen::Stats;
+    ui.screen_time = now;
+    ui.hover = ui::kHoverNone;
+    sfx.play(sound::click());
+}
+
+void App::open_settings(std::uint32_t now) {
+    ui.previous = ui.screen;
+    ui.screen = ui::Screen::Settings;
+    ui.screen_time = now;
+    ui.hover = ui::kHoverNone;
+    sfx.play(sound::click());
+}
+
+void App::back_from_overlay(std::uint32_t now) {
+    ui.screen = ui.previous;
+    ui.screen_time = now;
+    ui.hover = ui::kHoverNone;
+    sfx.play(sound::click());
+}
+
+void App::toggle_sound() {
+    ui.settings.sound = !ui.settings.sound;
+    sfx.set_enabled(ui.settings.sound);
+    save_settings();
+    if (ui.settings.sound) sfx.play(sound::click());
+}
+
+void App::toggle_language() {
+    ui.settings.language = (ui.settings.language == 1) ? 0 : 1;
+    i18n::set_language(ui.settings.language == 1 ? i18n::Language::English : i18n::Language::Spanish);
+    refresh_stats();  // las etiquetas del historial salen de la tabla
+    save_settings();
+    sfx.play(sound::click());
+}
+
+void App::apply_preset(int col) {
+    // Los 4 preajustes del menú: 3×3·K3, 4×4·K4, 5×5·K4 y 5×5·K5.
+    static const int sides[4] = {3, 4, 5, 5};
+    static const int ks[4] = {3, 4, 4, 5};
+    if (col < 0 || col > 3) return;
+    ui.settings.side = sides[col];
+    ui.settings.k = ks[col];
+    if (game.history().empty()) {
+        game = game::Session(domain::PLAYER_X, ui.settings.side, ui.settings.k);
+    }
+    save_settings();
+    sfx.play(sound::click());
+}
+
+void App::apply_setting_row(int row, int col) {
+    ui::Settings& s = ui.settings;
+    bool board_changed = false;
+    switch (row) {
+        case 0:  // TEMA
+            s.theme = std::clamp(col, 0, ui::kThemeCount - 1);
+            break;
+        case 1:  // FONDO
+            s.background = (col == 0);
+            break;
+        case 2:  // ANIMACIONES
+            s.animations = (col == 0);
+            break;
+        case 3:  // CALIDAD
+            s.quality = (col == 1) ? 1 : 0;
+            break;
+        case 4:  // NODOS DE LA IA
+            s.show_nodes = (col == 0);
+            break;
+        case 5:  // SONIDO
+            s.sound = (col == 0);
+            sfx.set_enabled(s.sound);
+            break;
+        case 6: {  // TABLERO (N)
+            const int side = std::clamp(3 + col, 3, 5);
+            if (side != s.side) {
+                s.side = side;
+                board_changed = true;
+            }
+            if (s.k > s.side) s.k = s.side;
+            break;
+        }
+        case 7: {  // K EN LÍNEA
+            const int k = 3 + col;
+            if (k <= s.side && k != s.k) {
+                s.k = k;
+                board_changed = true;
+            }
+            break;
+        }
+        case 8:  // IDIOMA (español / inglés): cambia en caliente
+            s.language = (col == 1) ? 1 : 0;
+            i18n::set_language(s.language == 1 ? i18n::Language::English : i18n::Language::Spanish);
+            refresh_stats();  // las etiquetas del historial salen de la tabla
+            break;
+        default:
+            return;
+    }
+    // Si la partida aún no tiene jugadas, el tablero cambia al instante.
+    if (board_changed && game.history().empty()) {
+        game = game::Session(domain::PLAYER_X, s.side, s.k);
+    }
+    save_settings();
+    sfx.play(sound::click());
+}
+
+void App::on_round_over(std::uint32_t now) {
+    const domain::State st = game.state();
+    switch (st) {
+        case domain::State::XWins:
+            ui.score_x++;
+            ui.win_time = static_cast<int>(now);
+            sfx.play(sound::victory());
+            break;
+        case domain::State::OWins:
+            ui.score_o++;
+            ui.win_time = static_cast<int>(now);
+            sfx.play(sound::victory());
+            break;
+        case domain::State::Draw:
+            ui.draws++;
+            ui.win_time = -1;
+            sfx.play(sound::draw());
+            break;
+        default:
+            return;
+    }
+
+    // Solo se registran las partidas contra la máquina (el jugador es la X).
+    if (vs_ai && !ui.online) {
+        stats::GameResult r;
+        r.date = today_date();
+        r.result = st == domain::State::XWins
+                       ? stats::Result::XWins
+                       : (st == domain::State::OWins ? stats::Result::OWins : stats::Result::Draw);
+        r.winner = st == domain::State::XWins
+                       ? domain::PLAYER_X
+                       : (st == domain::State::OWins ? domain::PLAYER_O : domain::EMPTY);
+        r.level = engine.level();
+        history.add(r);
+        (void)history.save(history_path);
+        refresh_stats();
+    }
+
+    ui.hover = ui::kHoverNone;
+    ui.machine_thinking = false;
+    think_pending = false;
+    ui.screen = ui::Screen::Result;
+    ui.screen_time = now;
+
+    // Traza del piloto automático (útil en los logs de CI).
+    if (autopilot) {
+        const char* name = st == domain::State::XWins
+                               ? "gana X"
+                               : (st == domain::State::OWins ? "gana O" : "empate");
+        std::fprintf(stderr, "[autopiloto] ronda %d: %s\n", autopilot_rounds + 1, name);
+    }
+}
+
+// ----------------------------------------------------------------------------
+//  Navegación por teclado
+// ----------------------------------------------------------------------------
+int App::hover_focus_next(int delta) {
+    std::vector<int> ids;
+    switch (ui.screen) {
+        case ui::Screen::Menu:
+            ids = {ui::kHoverVsAi, ui::kHoverTwoPlayers, ui::kHoverOnline};
+            for (int c = 0; c < 3; ++c) ids.push_back(ui::kHoverQuickLevel - c);
+            for (int c = 0; c < 3; ++c) ids.push_back(ui::kHoverQuickTheme - c);
+            for (int c = 0; c < 4; ++c) ids.push_back(ui::kHoverQuickBoard - c);
+            ids.push_back(ui::kHoverSound);
+            ids.push_back(ui::kHoverGear);
+            ids.push_back(ui::kHoverSettings);
+            ids.push_back(ui::kHoverStats);
+            break;
+        case ui::Screen::Result:
+            ids = {ui::kHoverRevancha, ui::kHoverMenuResult, ui::kHoverStatsResult};
+            break;
+        case ui::Screen::Stats:
+            ids = {ui::kHoverStatsBack};
+            break;
+        case ui::Screen::Settings: {
+            const int counts[ui::kSettingsRows] = {3, 2, 2, 2, 2, 2, 3, 3, 2};
+            for (int row = 0; row < ui::kSettingsRows; ++row) {
+                for (int col = 0; col < counts[row]; ++col) {
+                    if (row == 7 && 3 + col > ui.settings.side) continue;  // K > N: no aplica
+                    ids.push_back(ui::kHoverSetBase - row * 10 - col);
+                }
+            }
+            ids.push_back(ui::kHoverSettingsBack);
+            break;
+        }
+        case ui::Screen::Playing:
+            break;  // en la partida las flechas mueven el cursor del tablero
+    }
+    if (ids.empty()) return ui::kHoverNone;
+    const int n = static_cast<int>(ids.size());
+    int idx = -1;
+    for (int i = 0; i < n; ++i) {
+        if (ids[i] == ui.hover) {
+            idx = i;
+            break;
+        }
+    }
+    // Sin nada enfocado, la primera flecha va al primer elemento (o al último
+    // si se va hacia atrás): así el teclado siempre tiene por dónde empezar.
+    if (idx < 0) idx = (delta > 0) ? -1 : 0;
+    idx = ((idx + delta) % n + n) % n;
+    return ids[idx];
+}
+
+// ----------------------------------------------------------------------------
+//  Activación (clic, Enter)
+// ----------------------------------------------------------------------------
+void App::activate_hover(std::uint32_t now) {
+    const int h = ui.hover;
+    switch (ui.screen) {
+        case ui::Screen::Menu:
+            if (h == ui::kHoverVsAi) start_game(0, now);
+            else if (h == ui::kHoverTwoPlayers) start_game(1, now);
+            else if (h == ui::kHoverOnline) start_game(2, now);
+            else if (h == ui::kHoverSound) toggle_sound();
+            else if (h == ui::kHoverLanguage) toggle_language();
+            else if (h == ui::kHoverGear || h == ui::kHoverSettings) open_settings(now);
+            else if (h == ui::kHoverStats) open_stats(now);
+            else if (h >= ui::kHoverQuickLevel - 2 && h <= ui::kHoverQuickLevel) {
+                ui.level_index = ui::kHoverQuickLevel - h;
+                engine.set_level(level_from_index(ui.level_index));
+                save_settings();
+                sfx.play(sound::click());
+            } else if (h >= ui::kHoverQuickTheme - 2 && h <= ui::kHoverQuickTheme) {
+                ui.settings.theme = ui::kHoverQuickTheme - h;
+                save_settings();
+                sfx.play(sound::click());
+            } else if (h >= ui::kHoverQuickBoard - 3 && h <= ui::kHoverQuickBoard) {
+                apply_preset(ui::kHoverQuickBoard - h);
+            }
+            break;
+
+        case ui::Screen::Playing: {
+            const int cells = game.board().cell_count();
+            if (h >= 0 && h < cells) try_play_cell(h, now);
+            else if (h == ui::kHoverNew) new_round(now);
+            else if (h == ui::kHoverUndo) undo_move(now);
+            else if (h == ui::kHoverMenuPlaying) go_menu(now);
+            else if (h == ui::kHoverSound) toggle_sound();
+            else if (h == ui::kHoverLanguage) toggle_language();
+            else if (h == ui::kHoverGear) open_settings(now);
+            break;
+        }
+
+        case ui::Screen::Result:
+            if (h == ui::kHoverRevancha) new_round(now);
+            else if (h == ui::kHoverMenuResult) go_menu(now);
+            else if (h == ui::kHoverStatsResult) open_stats(now);
+            break;
+
+        case ui::Screen::Stats:
+            if (h == ui::kHoverStatsBack) back_from_overlay(now);
+            break;
+
+        case ui::Screen::Settings: {
+            if (h == ui::kHoverSettingsBack) {
+                back_from_overlay(now);
+                break;
+            }
+            const int code = ui::kHoverSetBase - h;  // fila*10 + columna
+            if (code >= 0 && code / 10 < ui::kSettingsRows && code % 10 < 3) {
+                apply_setting_row(code / 10, code % 10);
+            }
+            break;
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
+//  Entrada
+// ----------------------------------------------------------------------------
+void App::handle_event(const SDL_Event& ev) {
+    const Uint32 now = SDL_GetTicks();
+    const int side = game.board().side();
+
+    switch (ev.type) {
+        case SDL_QUIT:
+            quit = true;
+            break;
+
+        case SDL_MOUSEMOTION:
+            ui.hover = ui::hover_id_at(ui.screen, side, ev.motion.x, ev.motion.y);
+            break;
+
+        case SDL_MOUSEBUTTONDOWN:
+            if (ev.button.button == SDL_BUTTON_LEFT) {
+                ui.hover = ui::hover_id_at(ui.screen, side, ev.button.x, ev.button.y);
+                ui.press_id = ui.hover;
+                ui.press_time = now;
+            }
+            break;
+
+        case SDL_MOUSEBUTTONUP:
+            if (ev.button.button == SDL_BUTTON_LEFT) {
+                const int id = ui::hover_id_at(ui.screen, side, ev.button.x, ev.button.y);
+                // Se activa al soltar SOBRE el mismo botón (feedback de pulsación).
+                const bool same = (id == ui.press_id && id != ui::kHoverNone);
+                ui.press_id = ui::kHoverNone;
+                ui.press_time = now;
+                ui.hover = id;
+                if (same) activate_hover(now);
+            }
+            break;
+
+        case SDL_KEYDOWN:
+            handle_key(ev.key.keysym.sym, now);
+            break;
+
+        default:
+            break;
+    }
+}
+
+void App::handle_key(SDL_Keycode key, std::uint32_t now) {
+    // ESC: salir, volver o cerrar (manda BYE si hay partida online).
+    if (key == SDLK_ESCAPE) {
+        switch (ui.screen) {
+            case ui::Screen::Menu:
+                quit = true;
+                break;
+            case ui::Screen::Stats:
+            case ui::Screen::Settings:
+                back_from_overlay(now);
+                break;
+            default:
+                go_menu(now);
+                break;
+        }
+        return;
+    }
+
+    // «L» cambia el idioma en cualquier pantalla (español ↔ inglés).
+    if (key == SDLK_l) {
+        toggle_language();
+        return;
+    }
+
+    const bool arrow = key == SDLK_UP || key == SDLK_DOWN || key == SDLK_LEFT || key == SDLK_RIGHT;
+    if (arrow) {
+        if (ui.screen == ui::Screen::Playing) {
+            // Las flechas mueven el cursor por las celdas del tablero (con salto).
+            const int n = game.board().side();
+            int cell = ui.hover;
+            if (cell < 0 || cell >= n * n) cell = (n * n) / 2;
+            int row = cell / n;
+            int col = cell % n;
+            if (key == SDLK_UP) row = (row + n - 1) % n;
+            else if (key == SDLK_DOWN) row = (row + 1) % n;
+            else if (key == SDLK_LEFT) col = (col + n - 1) % n;
+            else col = (col + 1) % n;
+            ui.hover = row * n + col;
+        } else {
+            const int delta = (key == SDLK_UP || key == SDLK_LEFT) ? -1 : 1;
+            ui.hover = hover_focus_next(delta);
+        }
+        return;
+    }
+
+    if (key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_SPACE) {
+        if (ui.hover != ui::kHoverNone) {
+            ui.press_id = ui.hover;
+            ui.press_time = now;
+            activate_hover(now);
+        }
+        return;
+    }
+
+    if (ui.screen == ui::Screen::Playing) {
+        if (key >= SDLK_1 && key <= SDLK_9) {
+            const int cell = static_cast<int>(key - SDLK_1);
+            if (cell < game.board().cell_count()) try_play_cell(cell, now);
+        } else if (key == SDLK_n) {
+            new_round(now);
+        } else if (key == SDLK_z || key == SDLK_u) {
+            undo_move(now);
+        } else if (key == SDLK_m) {
+            go_menu(now);
+        }
+    } else if (ui.screen == ui::Screen::Menu) {
+        if (key == SDLK_t) {  // rota el tema
+            ui.settings.theme = (ui.settings.theme + 1) % ui::kThemeCount;
+            save_settings();
+            sfx.play(sound::click());
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
+//  Piloto automático (dos instancias reales en CI: cada una juega sola)
+// ----------------------------------------------------------------------------
+int App::autopilot_choose_cell() const {
+    // Orden centro-fuera determinista: primero el centro, luego los anillos.
+    const int n = game.board().side();
+    const double c = (n - 1) * 0.5;
+    int best = -1;
+    double best_d = 1e18;
+    for (int i = 0; i < n * n; ++i) {
+        if (!game.board().is_free(i)) continue;
+        const double dx = static_cast<double>(i % n) - c;
+        const double dy = static_cast<double>(i / n) - c;
+        const double d = dx * dx + dy * dy + 0.001 * i;  // desempate por índice
+        if (d < best_d) {
+            best_d = d;
+            best = i;
+        }
+    }
+    return best;
+}
+
+void App::autopilot_step(std::uint32_t now) {
+    switch (autopilot_state) {
+        case 0:  // en el menú: abrir la partida online
+            if (ui.screen == ui::Screen::Menu) {
+                start_game(2, now);
+                autopilot_state = 1;
+            }
+            break;
+        case 1:  // esperando rival
+            if (ui.screen == ui::Screen::Result) {
+                autopilot_state = 3;
+                autopilot_rounds++;
+            } else if (ui.screen == ui::Screen::Playing && ui.online_ready) {
+                autopilot_state = 2;
+            }
+            break;
+        case 2:  // jugando
+            if (ui.screen == ui::Screen::Result) {
+                autopilot_state = 3;
+                autopilot_rounds++;
+            } else if (ui.screen == ui::Screen::Playing && game.is_over()) {
+                autopilot_state = 3;
+            } else if (ui.screen == ui::Screen::Playing && !game.is_over() && ui.online_ready &&
+                       !ui.machine_thinking &&
+                       game.turn() == static_cast<domain::Player>(ui.my_role)) {
+                const int cell = autopilot_choose_cell();
+                if (cell >= 0) try_play_cell(cell, now);
+            }
+            break;
+        case 3:  // resultado: revancha hasta agotar las rondas, o salir
+            if (ui.screen == ui::Screen::Menu) {
+                quit = true;  // el rival se fue (BYE)
+            } else if (ui.screen == ui::Screen::Result) {
+                if (autopilot_rounds >= autopilot_target) {
+                    std::fprintf(stderr, "[autopiloto] %d rondas jugadas: saliendo\n",
+                                 autopilot_rounds);
+                    quit = true;
+                } else {
+                    new_round(now);
+                    autopilot_state = 1;
+                }
+            }
+            break;
+        default:
+            break;
+    }
+}
+
+// ----------------------------------------------------------------------------
+//  Actualización por frame
+// ----------------------------------------------------------------------------
+void App::update(std::uint32_t now) {
+    ui.anim_now = now;
+
+    // --- Red (netplay LAN): solo se lee mientras se juega, para que los
+    // mensajes del rival queden encolados si estamos en la pantalla de
+    // resultado (no se pierde ninguna jugada de la revancha).
+    if (ui.online && net.is_online() && ui.screen == ui::Screen::Playing) {
+        const netplay::Events ev = net.poll(game, now);
+        if (ev.started) {
+            ui.online_ready = true;
+            ui.online_joining = false;
+            ui.my_role = static_cast<int>(net.role());
+            ui.peer = net.peer_host();
+            if (net.peer_port() != net::kDefaultPort) {
+                ui.peer += ":" + std::to_string(net.peer_port());
+            }
+            ui.status.clear();
+            ui.status_tone = 1;
+            if (!game.history().empty() || game.is_over() || ui.score_x || ui.score_o ||
+                ui.draws) {
+                // Conexión nueva o reconexión: partida limpia y marcador a cero.
+                game = game::Session(domain::PLAYER_X, ui.settings.side, ui.settings.k);
+                ui.score_x = ui.score_o = ui.draws = 0;
+                ui.win_time = -1;
+                ui.last_move_cell = -1;
+                ui.last_move_player = ' ';
+                ui.hover = ui::kHoverNone;
+            }
+            sfx.play(sound::click());
+        }
+        if (ev.move_applied) {
+            const domain::Player peer_player = domain::opposite(static_cast<domain::Player>(ui.my_role));
+            mark_local_move(ev.move_cell, peer_player, now);
+            sfx.play(sound::tick());
+        }
+        if (ev.peer_left) {
+            const bool explicit_bye = !ev.peer_timed_out && !ev.peer_restarted;
+            if (explicit_bye) {
+                // BYE del rival: volver al menú con el tablero limpio.
+                net.shutdown();
+                ui.online = false;
+                ui.online_ready = false;
+                ui.online_joining = false;
+                ui.peer.clear();
+                ui.status.clear();
+                ui.status_tone = 0;
+                game = game::Session(domain::PLAYER_X, ui.settings.side, ui.settings.k);
+                ui.win_time = -1;
+                ui.last_move_cell = -1;
+                ui.hover = ui::kHoverNone;
+                ui.screen = ui::Screen::Menu;
+                ui.screen_time = now;
+                refresh_stats();
+                sfx.play(sound::click());
+                return;
+            }
+            // Sin BYE: el rival dejó de contestar o se reinició. La sesión
+            // sigue viva buscando rival (netplay ya está anunciando otra vez)
+            // y la partida se reinicia cuando vuelva a haber alguien.
+            ui.online_ready = false;
+            ui.online_joining = true;
+            ui.peer.clear();
+            ui.status = ev.peer_restarted ? i18n::t("online.peer_restarted")
+                                          : i18n::t("online.peer_lost");
+            ui.status_tone = 2;
+            game = game::Session(domain::PLAYER_X, ui.settings.side, ui.settings.k);
+            ui.score_x = ui.score_o = ui.draws = 0;
+            ui.win_time = -1;
+            ui.last_move_cell = -1;
+            ui.last_move_player = ' ';
+            ui.hover = ui::kHoverNone;
+            sfx.play(sound::click());
+            return;
+        }
+    }
+
+    // --- Turno de la máquina (solo contra la IA, sin red) ---
+    ui.machine_thinking = false;
+    if (!ui.online && ui.screen == ui::Screen::Playing && vs_ai && !game.is_over() &&
+        game.turn() == domain::PLAYER_O) {
+        if (!think_pending) {
+            think_pending = true;
+            think_start = now;
+        }
+        ui.machine_thinking = true;
+        if (now - think_start >= kThinkMs) {
+            const int cell = game.play_machine(engine);
+            if (cell >= 0) {
+                mark_local_move(cell, domain::PLAYER_O, now);
+                sfx.play(sound::tick());
+            }
+            think_pending = false;
+            ui.machine_thinking = false;
+        }
+    } else {
+        think_pending = false;
+    }
+
+    ui.can_undo = !ui.online && !game.history().empty();
+    ui.nodes_searched = (ui.settings.show_nodes && !ui.online) ? engine.nodes() : 0;
+
+    // --- Fin de ronda: pasar a la pantalla de resultado ---
+    if (ui.screen == ui::Screen::Playing && game.is_over()) {
+        on_round_over(now);
+    }
+
+    if (autopilot) autopilot_step(now);
+}
+
+// ----------------------------------------------------------------------------
+//  Render
+// ----------------------------------------------------------------------------
+void App::render(SDL_Renderer* renderer) {
+    view::render(renderer, game, ui);
+}
+
+}  // namespace app
