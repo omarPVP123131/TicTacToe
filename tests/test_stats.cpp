@@ -115,6 +115,122 @@ int main() {
         std::remove(bad.c_str());
     }
 
+    {
+        // Un empate con ganador vacío se guarda como '-' y se puede volver a
+        // leer (antes la línea acababa en un espacio y la carga fallaba).
+        const std::string path = "historial_empate.txt";
+        stats::History h;
+        stats::GameResult draw;
+        draw.date = "2026-12-30";
+        draw.result = stats::Result::Draw;
+        draw.level = ai::Level::Normal;
+        draw.winner = domain::EMPTY;
+        h.add(draw);
+        CHECK(h.save(path));
+        stats::History loaded;
+        CHECK(loaded.load(path));
+        CHECK(loaded.entries().size() == 1);
+        if (loaded.entries().size() == 1) {
+            CHECK(loaded.entries()[0].result == stats::Result::Draw);
+            CHECK(loaded.entries()[0].winner == domain::EMPTY);
+        }
+        std::remove(path.c_str());
+    }
+
+    {
+        // Formato extendido: jugadas, tablero y reto diario (ida y vuelta).
+        const std::string path = "historial_moves.txt";
+        stats::History h;
+        stats::GameResult g;
+        g.date = "2026-12-30";
+        g.result = stats::Result::XWins;
+        g.level = ai::Level::Normal;
+        g.winner = domain::PLAYER_X;
+        g.side = 3;
+        g.k = 3;
+        g.daily = true;
+        g.moves = {{'X', 0}, {'O', 4}, {'X', 8}, {'O', 2}, {'X', 6}};
+        h.add(g);
+        CHECK(h.save(path));
+        stats::History loaded;
+        CHECK(loaded.load(path));
+        CHECK(loaded.entries().size() == 1);
+        if (loaded.entries().size() == 1) {
+            const stats::GameResult& e = loaded.entries()[0];
+            CHECK(e.daily);
+            CHECK(e.side == 3 && e.k == 3);
+            CHECK(e.moves.size() == 5);
+            if (e.moves.size() == 5) {
+                CHECK(e.moves[0].player == 'X' && e.moves[0].cell == 0);
+                CHECK(e.moves[2].player == 'X' && e.moves[2].cell == 8);
+                CHECK(e.moves[4].player == 'X' && e.moves[4].cell == 6);
+            }
+        }
+        std::remove(path.c_str());
+    }
+
+    {
+        // Compatibilidad: una línea con el formato antiguo (sin jugadas) carga.
+        const std::string path = "historial_viejo.txt";
+        {
+            std::ofstream out(path);
+            out << "2026-12-30 X I X\n";
+            out << "2026-12-29 D N \n";  // empate antiguo: ganador en blanco
+        }
+        stats::History h;
+        CHECK(h.load(path));
+        CHECK(h.entries().size() == 2);
+        if (h.entries().size() == 2) {
+            CHECK(h.entries()[0].moves.empty() && !h.entries()[0].daily);
+            CHECK(h.entries()[1].result == stats::Result::Draw);
+            CHECK(h.entries()[1].winner == domain::EMPTY);
+        }
+        std::remove(path.c_str());
+    }
+
+    {
+        // Racha diaria: días consecutivos con victoria; hoy sin jugar no la
+        // rompe, un día perdido sí.
+        stats::History h;
+        auto add = [&h](const std::string& date, stats::Result r, bool daily) {
+            stats::GameResult g;
+            g.date = date;
+            g.result = r;
+            g.level = ai::Level::Normal;
+            g.winner = r == stats::Result::XWins ? domain::PLAYER_X : domain::PLAYER_O;
+            g.daily = daily;
+            h.add(g);
+        };
+        add("2026-12-28", stats::Result::XWins, true);
+        add("2026-12-29", stats::Result::XWins, true);
+        add("2026-12-30", stats::Result::XWins, true);
+        CHECK(h.daily_streak("2026-12-30") == 3);
+        CHECK(h.daily_played("2026-12-30"));
+        CHECK(!h.daily_played("2026-12-31"));
+        // Hoy (31) aún sin jugar: la racha sigue en 3.
+        CHECK(h.daily_streak("2026-12-31") == 3);
+        // Si el día 31 se pierde, la racha queda en 0; el 30 no se repone.
+        add("2026-12-31", stats::Result::OWins, true);
+        CHECK(h.daily_streak("2026-12-31") == 0);
+        CHECK(h.daily_streak("2027-01-01") == 0);
+        // Un parón (día 27 sin reto) corta la racha de 28-29.
+        stats::History h2;
+        stats::GameResult a;
+        a.date = "2026-12-28";
+        a.result = stats::Result::XWins;
+        a.level = ai::Level::Normal;
+        a.winner = domain::PLAYER_X;
+        a.daily = true;
+        h2.add(a);
+        a.date = "2026-12-30";
+        h2.add(a);
+        CHECK(h2.daily_streak("2026-12-30") == 1);
+        CHECK(h2.daily_streak("2026-12-31") == 1);
+        // Las partidas normales (no diarias) no cuentan para la racha.
+        add("2026-12-27", stats::Result::XWins, false);
+        CHECK(h.daily_streak("2026-12-27") == 0);
+    }
+
     std::printf("==== STATS: %d checks, %d fallos ====\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

@@ -115,7 +115,7 @@ struct Settings {
 };
 
 // --- Pantallas ----------------------------------------------------------------
-enum class Screen { Menu, Playing, Result, Stats, Settings };
+enum class Screen { Menu, Playing, Result, Stats, Settings, Replay };
 
 // --- Tablero N×N: geometría calculada ------------------------------------------
 inline constexpr int kBoardArea = 440;
@@ -196,7 +196,12 @@ inline constexpr int kHoverQuickTheme = -160;   // +0..2
 inline constexpr int kHoverQuickBoard = -170;   // +0..3
 inline constexpr int kHoverSetRow = -180;       // +0..7 (fila de ajustes), columna 0..2
 inline constexpr int kHoverQuickBase = -150;
+inline constexpr int kHoverRecentBase = -155;  // +0..3 (filas de últimas partidas)
 inline constexpr int kHoverSetBase = -180;
+inline constexpr int kHoverReplayPrev = -190;  // botones de la repetición
+inline constexpr int kHoverReplayPlay = -191;
+inline constexpr int kHoverReplayNext = -192;
+inline constexpr int kHoverReplayExit = -193;
 
 inline bool is_cell_hover(int h) { return h >= 0 && h < 64; }
 
@@ -231,9 +236,22 @@ struct UiState {
     std::uint64_t stats_easy_w = 0, stats_easy_l = 0, stats_easy_d = 0;
     std::uint64_t stats_normal_w = 0, stats_normal_l = 0, stats_normal_d = 0;
     std::uint64_t stats_inv_w = 0, stats_inv_l = 0, stats_inv_d = 0;
-    std::vector<std::string> recent;
+    std::vector<std::string> recent;              // líneas ya traducidas
+    std::vector<int> recent_index;                // índice en history.entries()
+    std::vector<char> recent_can_replay;          // ¿la entrada tiene jugadas?
 
     std::uint64_t nodes_searched = 0;
+
+    // --- Repetición de una partida guardada ---
+    struct ReplayInfo {
+        std::string date;  // "2026-12-30"
+        int result = 0;    // 0 victoria, 1 derrota, 2 empate
+        int level = 2;     // 0 fácil, 1 normal, 2 invencible
+        int index = 0;     // jugadas aplicadas
+        int total = 0;
+        bool playing = false;
+    };
+    ReplayInfo replay;
 
     // --- Animación (el reloj lo fija el controlador; determinista) ---
     Uint32 anim_now = 0;
@@ -369,6 +387,21 @@ inline constexpr int kStatsCardH = 360;
 inline SDL_Rect stats_row_rect(int i) { return {56, 140 + i * 100, 448, 92}; }
 inline SDL_Rect stats_back_rect() { return {160, 646, 240, 52}; }
 inline constexpr int kStatsRecentY = 520;
+inline SDL_Rect stats_recent_row_rect(int i) { return {56, kStatsRecentY - 4 + i * 27, 448, 23}; }
+
+// --- Geometría de REPETICIÓN -------------------------------------------------------
+// 4 botones: anterior, reproducir/pausa, siguiente y salir.
+inline constexpr int kReplayButtonY = 692;
+inline constexpr int kReplayButtonH = 48;
+inline SDL_Rect replay_button_rect(int i) {
+    switch (i) {
+        case 0: return {45, kReplayButtonY, 112, kReplayButtonH};
+        case 1: return {167, kReplayButtonY, 112, kReplayButtonH};
+        case 2: return {289, kReplayButtonY, 112, kReplayButtonH};
+        default: return {411, kReplayButtonY, 94, kReplayButtonH};
+    }
+}
+inline constexpr int kReplayHintY = 752;
 
 // --- Geometría de CONFIGURACIÓN ---------------------------------------------------
 inline constexpr int kSettingsRowY0 = 122;
@@ -433,7 +466,20 @@ inline int hover_id_at(Screen screen, int n, int x, int y) {
             return kHoverNone;
         }
         case Screen::Stats: {
+            for (int i = 0; i < 4; ++i) {
+                if (in(stats_recent_row_rect(i))) return kHoverRecentBase - i;
+            }
             if (in(stats_back_rect())) return kHoverStatsBack;
+            return kHoverNone;
+        }
+        case Screen::Replay: {
+            for (int i = 0; i < 4; ++i) {
+                if (in(replay_button_rect(i))) {
+                    return i == 0 ? kHoverReplayPrev
+                           : (i == 1 ? kHoverReplayPlay
+                                     : (i == 2 ? kHoverReplayNext : kHoverReplayExit));
+                }
+            }
             return kHoverNone;
         }
         case Screen::Settings: {

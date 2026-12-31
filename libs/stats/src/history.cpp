@@ -1,6 +1,7 @@
 #include "stats/history.hpp"
 
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 
@@ -52,16 +53,100 @@ const char* level_token(ai::Level level) noexcept {
     }
     return "I";
 }
+// Días desde 1970-01-01 (algoritmo de Howard Hinnant, sin zona horaria).
+long long days_from_civil(int y, unsigned m, unsigned d) {
+    y -= m <= 2;
+    const long long era = (y >= 0 ? y : y - 399) / 400;
+    const unsigned yoe = static_cast<unsigned>(y - era * 400);
+    const unsigned doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + static_cast<long long>(doe) - 719468;
+}
+
+void civil_from_days(long long z, int& y, unsigned& m, unsigned& d) {
+    z += 719468;
+    const long long era = (z >= 0 ? z : z - 146096) / 146097;
+    const unsigned doe = static_cast<unsigned>(z - era * 146097);
+    const unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    y = static_cast<int>(yoe) + static_cast<int>(era * 400);
+    const unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    const unsigned mp = (5 * doy + 2) / 153;
+    d = doy - (153 * mp + 2) / 5 + 1;
+    m = mp + (mp < 10 ? 3u : 9u);
+    y += (m <= 2);
+}
+
+// Día anterior a "YYYY-MM-DD". Si la fecha no se entiende, devuelve la misma.
+std::string prev_day(const std::string& date) {
+    int y = 0;
+    int m = 0;
+    int d = 0;
+    if (std::sscanf(date.c_str(), "%4d-%2d-%2d", &y, &m, &d) != 3) return date;
+    if (m < 1 || m > 12 || d < 1 || d > 31) return date;
+    int py = 0;
+    unsigned pm = 0;
+    unsigned pd = 0;
+    civil_from_days(days_from_civil(y, static_cast<unsigned>(m), static_cast<unsigned>(d)) - 1,
+                    py, pm, pd);
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "%04d-%02u-%02u", py, pm, pd);
+    return std::string(buf);
+}
+
+// ¿Hay un reto diario ganado en esa fecha?
+bool daily_won_on(const std::vector<GameResult>& entries, const std::string& day) {
+    for (const GameResult& e : entries) {
+        if (e.daily && e.date == day && e.result == Result::XWins) return true;
+    }
+    return false;
+}
 }  // namespace
 
 bool History::save(const std::string& path) const {
     std::ofstream out(path);
     if (!out) return false;
     for (const GameResult& e : entries_) {
-        out << e.date << ' ' << result_text(e.result) << ' '
-            << level_token(e.level) << ' ' << e.winner << '\n';
+        out << e.date << ' ' << result_text(e.result) << ' ' << level_token(e.level) << ' ';
+        // El ganador vacío (empate) se escribe como '-': antes se escribía un
+        // espacio y la línea no se podía volver a leer.
+        out << (e.winner == domain::EMPTY ? '-' : e.winner);
+        if (e.daily) out << " d";
+        if (!e.moves.empty() && e.side >= 3) {
+            out << " m=" << e.side << 'x' << e.k << ':';
+            for (std::size_t i = 0; i < e.moves.size(); ++i) {
+                if (i != 0) out << ',';
+                out << e.moves[i].player << e.moves[i].cell;
+            }
+        }
+        out << '\n';
     }
     return static_cast<bool>(out);
+}
+
+int History::daily_streak(const std::string& today) const {
+    std::string day = today;
+    if (!daily_won_on(entries_, day)) {
+        // Hoy ya se jugó y se perdió: la racha se rompe. Si hoy aún no se ha
+        // jugado, la racha de ayer sigue viva.
+        if (daily_played(today)) return 0;
+        day = prev_day(day);
+    }
+    int streak = 0;
+    while (streak < 3650) {
+        if (!daily_won_on(entries_, day)) break;
+        ++streak;
+        const std::string prev = prev_day(day);
+        if (prev == day) break;
+        day = prev;
+    }
+    return streak;
+}
+
+bool History::daily_played(const std::string& today) const {
+    for (const GameResult& e : entries_) {
+        if (e.daily && e.date == today) return true;
+    }
+    return false;
 }
 
 bool History::load(const std::string& path) {
@@ -82,12 +167,64 @@ bool History::load(const std::string& path) {
         std::string level_word;
         if (!(iss >> level_word)) return false;
         if (!ai::level_from_text(level_word.c_str(), e.level)) return false;
-        // El ganador: 'X' o 'O' (o ' ' en empate).
+        // El ganador: 'X', 'O' o '-' (empate). En las líneas antiguas un
+        // empate se guardaba como un espacio en blanco: si no hay token,
+        // se acepta como empate en vez de invalidar toda la línea.
         std::string winner_str;
-        if (!(iss >> winner_str)) return false;
-        e.winner = (winner_str == "X") ? domain::PLAYER_X
-                         : (winner_str == "O") ? domain::PLAYER_O
-                                              : domain::EMPTY;
+        if (iss >> winner_str) {
+            e.winner = (winner_str == "X") ? domain::PLAYER_X
+                             : (winner_str == "O") ? domain::PLAYER_O
+                                                  : domain::EMPTY;
+        } else {
+            e.winner = domain::EMPTY;
+        }
+
+        // Datos opcionales: marca de reto diario ("d") y jugadas
+        // ("m=<lado>x<k>:<ficha><celda>,..."). Se ignoran los tokens que no
+        // se entienden, pero una línea con los cuatro primeros campos
+        // siempre es válida.
+        std::string extra;
+        while (iss >> extra) {
+            if (extra == "d") {
+                e.daily = true;
+                continue;
+            }
+            if (extra.rfind("m=", 0) != 0) continue;
+            const std::size_t colon = extra.find(':');
+            if (colon == std::string::npos) continue;
+            const std::string head = extra.substr(2, colon - 2);
+            const std::size_t cross = head.find('x');
+            if (cross == std::string::npos) continue;
+            const int side = std::atoi(head.substr(0, cross).c_str());
+            const int k = std::atoi(head.substr(cross + 1).c_str());
+            if (side < 3 || side > domain::kMaxSide || k < 3 || k > side) continue;
+            std::vector<MoveRecord> moves;
+            bool ok = true;
+            std::size_t start = colon + 1;
+            while (start < extra.size()) {
+                const std::size_t comma = extra.find(',', start);
+                const std::string tok =
+                    extra.substr(start, comma == std::string::npos ? std::string::npos
+                                                                  : comma - start);
+                if (tok.size() < 2 || (tok[0] != 'X' && tok[0] != 'O')) {
+                    ok = false;
+                    break;
+                }
+                const int cell = std::atoi(tok.c_str() + 1);
+                if (cell < 0 || cell >= side * side) {
+                    ok = false;
+                    break;
+                }
+                moves.push_back(MoveRecord{tok[0], cell});
+                if (comma == std::string::npos) break;
+                start = comma + 1;
+            }
+            if (ok && !moves.empty()) {
+                e.side = side;
+                e.k = k;
+                e.moves = std::move(moves);
+            }
+        }
         loaded.push_back(e);
     }
 

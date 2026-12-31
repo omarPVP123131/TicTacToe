@@ -83,6 +83,10 @@ enum class Icon {
     Back,
     Trophy,
     Grid,
+    Play,
+    Pause,
+    Prev,
+    Next,
 };
 
 void icon(Canvas& cv, Icon id, float cx, float cy, float size, SDL_Color c, float stroke);

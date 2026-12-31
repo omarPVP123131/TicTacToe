@@ -229,6 +229,12 @@ recuerde los datos**, que el CI sea más duro y que el repo quede listo para un 
 | 51 | Más efectos vectoriales: destellos, estrellas, halos, barrido de luz, aparición escalonada, viñeta y órbitas | `ux` | H ✅ |
 | 52 | Compilar la web de verdad: Emscripten 7.0.5, puerto SDL2 (`-sUSE_SDL=2`), `index.html`, shell con canvas y `{{{ SCRIPT }}}`, `EXPORTED_RUNTIME_METHODS=FS` | `fix` | H ✅ |
 | 53 | Verificación del build web en Chromium headless (`tools/web_smoke.py`): partida, historial en `localStorage`, idioma y consola | `infra` | H ✅ |
+| 54 | PWA instalable y sin conexión: manifest, service worker, iconos generados desde el logotipo | `feature` | I ✅ |
+| 55 | Repetición de partidas: jugadas en el historial + pantalla `REPETICIÓN` con avance automático | `feature` | I ✅ |
+| 56 | Reto diario: semilla por fecha, misma IA para todos, racha en estadísticas | `feature` | I ✅ |
+| 57 | IA vs IA (modo espectador) desde el menú y `--espectador` en consola | `feature` | I ✅ |
+| 58 | Accesibilidad y UX: pantalla `CÓMO JUGAR`, pausa, `prefers-reduced-motion`, vibración táctil, más atajos | `ux` | I ✅ |
+| 59 | E2E visual en CI: capturas deterministas (`?e2e=1`) comparadas contra `screenshots/web/` | `infra` | I ✅ |
 
 ## 4. Lo que **no** vamos a hacer (a propósito)
 

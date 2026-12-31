@@ -15,6 +15,9 @@ namespace view {
 
 // Renderiza la pantalla completa según ui.screen. El llamador ya llamó a
 // SDL_RenderClear; esta funcion pinta todo el contenido de una sola vez.
-void render(SDL_Renderer* r, const game::Session& game, const ui::UiState& ui);
+// `replay` es la sesión que se está repitiendo (solo en la pantalla REPETICIÓN;
+// nullptr en el resto).
+void render(SDL_Renderer* r, const game::Session& game, const ui::UiState& ui,
+            const game::Session* replay = nullptr);
 
 }  // namespace view

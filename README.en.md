@@ -63,6 +63,10 @@ game on any machine.
 - **Undo** a move: `DESHACER` button or the `Z` key (`game::Session::undo()`).
 - **History and statistics** per level in `historial.txt` (`stats` library),
   shown on the `ESTADISTICAS` screen.
+- **Game replay**: every history entry also stores its moves; from the
+  `ESTADISTICAS` screen (click a game) or with the `V` key on the result screen
+  you can **watch the game again move by move** (◀ ▶ buttons, auto-play with
+  `SPACE`).
 - **Sound** with a built-in synthesiser (`libs/sound/`): `tick`, `click`,
   `victory` and `draw`, no SDL_mixer and no external files. Mute button.
 - **Keyboard accessibility** (arrows + Enter, shortcuts 1-9 / N / Z) and mouse.

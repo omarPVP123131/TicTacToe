@@ -65,6 +65,9 @@ int main() {
         "stats.back",      "settings.title",   "settings.theme",     "settings.board",
         "settings.k",      "settings.language","settings.back",      "console.title",
         "console.menu_ai", "console.again",    "console.thanks",     "console.turn",
+        "menu.mode_daily", "menu.mode_spectator", "menu.daily_todo",  "menu.daily_streak",
+        "help.title",      "help.r1",           "help.k3",           "replay.title",
+        "replay.move",     "stats.daily_streak", "playing.paused",     "playing.spectator",
     };
     for (const char* key : keys) {
         i18n::set_language(i18n::Language::Spanish);

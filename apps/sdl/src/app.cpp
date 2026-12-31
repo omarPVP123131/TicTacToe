@@ -161,6 +161,8 @@ void App::refresh_stats() {
 
     // Últimas 4 partidas, de la más antigua a la más reciente.
     ui.recent.clear();
+    ui.recent_index.clear();
+    ui.recent_can_replay.clear();
     const auto& entries = history.entries();
     const std::size_t first = entries.size() > 4 ? entries.size() - 4 : 0;
     for (std::size_t i = first; i < entries.size(); ++i) {
@@ -174,6 +176,8 @@ void App::refresh_stats() {
                               : (e.level == ai::Level::Normal ? i18n::t("level.normal")
                                                               : i18n::t("level.invincible"));
         ui.recent.push_back(e.date + "  " + tag + "  " + lvl);
+        ui.recent_index.push_back(static_cast<int>(i));
+        ui.recent_can_replay.push_back(e.moves.empty() ? '\0' : '1');
     }
 }
 
@@ -239,6 +243,9 @@ void App::start_game(int mode, std::uint32_t now) {
     ui.last_move_cell = -1;
     ui.last_move_player = ' ';
     think_pending = false;
+    replay_active = false;
+    replay_playing = false;
+    ui.replay.playing = false;
     ui.machine_thinking = false;
     ui.nodes_searched = 0;
     ui.hover = ui::kHoverNone;
@@ -338,6 +345,9 @@ void App::go_menu(std::uint32_t now) {
     ui.hover = ui::kHoverNone;
     ui.machine_thinking = false;
     think_pending = false;
+    replay_active = false;
+    replay_playing = false;
+    ui.replay.playing = false;
     ui.win_time = -1;
     ui.last_move_cell = -1;
     ui.last_move_player = ' ';
@@ -370,6 +380,128 @@ void App::back_from_overlay(std::uint32_t now) {
     ui.screen_time = now;
     ui.hover = ui::kHoverNone;
     sfx.play(sound::click());
+}
+
+// --- Repetición de una partida guardada ---------------------------------------
+// La repetición no juega: reconstruye el tablero jugada a jugada a partir de
+// las jugadas guardadas en el historial (o de la partida recién terminada).
+void App::open_replay_from_game(std::uint32_t now) {
+    if (ui.screen != ui::Screen::Result || game.history().empty()) return;
+    replay_moves = game.history();
+    replay_game = game::Session(domain::PLAYER_X, game.board().side(), game.board().win_length());
+    replay_index = 0;
+    replay_playing = false;
+    replay_active = true;
+    ui.replay.date = today_date();
+    ui.replay.result = game.state() == domain::State::XWins
+                           ? 0
+                           : (game.state() == domain::State::OWins ? 1 : 2);
+    ui.replay.level = engine.level() == ai::Level::Easy
+                          ? 0
+                          : (engine.level() == ai::Level::Normal ? 1 : 2);
+    ui.replay.index = 0;
+    ui.replay.total = static_cast<int>(replay_moves.size());
+    ui.replay.playing = false;
+    ui.previous = ui.screen;
+    ui.screen = ui::Screen::Replay;
+    ui.screen_time = now;
+    ui.hover = ui::kHoverNone;
+    ui.win_time = -1;
+    ui.last_move_cell = -1;
+    ui.last_move_player = ' ';
+    sfx.play(sound::click());
+}
+
+void App::open_replay_entry(std::size_t entry_index, std::uint32_t now) {
+    const auto& entries = history.entries();
+    if (entry_index >= entries.size()) return;
+    const stats::GameResult& e = entries[entry_index];
+    if (e.moves.empty()) return;  // entradas antiguas: no hay jugadas que repetir
+    const int side = (e.side >= 3) ? e.side : ui.settings.side;
+    const int k = (e.k >= 3 && e.k <= side) ? e.k : side;
+    replay_moves.clear();
+    for (const stats::MoveRecord& m : e.moves) {
+        replay_moves.push_back(game::Move{m.player, static_cast<std::uint8_t>(m.cell)});
+    }
+    replay_game = game::Session(domain::PLAYER_X, side, k);
+    replay_index = 0;
+    replay_playing = false;
+    replay_active = true;
+    ui.replay.date = e.date;
+    ui.replay.result = e.result == stats::Result::XWins ? 0
+                        : (e.result == stats::Result::OWins ? 1 : 2);
+    ui.replay.level = e.level == ai::Level::Easy ? 0
+                       : (e.level == ai::Level::Normal ? 1 : 2);
+    ui.replay.index = 0;
+    ui.replay.total = static_cast<int>(replay_moves.size());
+    ui.replay.playing = false;
+    ui.previous = ui.screen;
+    ui.screen = ui::Screen::Replay;
+    ui.screen_time = now;
+    ui.hover = ui::kHoverNone;
+    ui.win_time = -1;
+    ui.last_move_cell = -1;
+    ui.last_move_player = ' ';
+    sfx.play(sound::click());
+}
+
+void App::replay_step(int delta, std::uint32_t now, bool auto_play) {
+    if (!replay_active) return;
+    const int total = static_cast<int>(replay_moves.size());
+    int target = static_cast<int>(replay_index) + delta;
+    target = std::clamp(target, 0, total);
+    // Avanzar: se juegan las jugadas guardadas (si una no es legal, se para).
+    while (static_cast<int>(replay_index) < target) {
+        const game::Move m = replay_moves[replay_index];
+        if (!replay_game.play(m.cell)) break;
+        ++replay_index;
+        mark_local_move(m.cell, m.player, now);
+    }
+    // Retroceder: se deshace (reconstrucción exacta del tablero).
+    while (static_cast<int>(replay_index) > target) {
+        if (!replay_game.undo()) break;
+        --replay_index;
+        const auto& hist = replay_game.history();
+        ui.last_move_cell = hist.empty() ? -1 : static_cast<int>(hist.back().cell);
+        ui.last_move_player = hist.empty() ? ' ' : static_cast<int>(hist.back().player);
+        ui.last_move_time = now;
+    }
+    ui.win_time = replay_game.is_over() ? static_cast<int>(now) : -1;
+    ui.replay.index = static_cast<int>(replay_index);
+    if (!auto_play) {
+        replay_playing = false;
+        ui.replay.playing = false;
+        sfx.play(sound::tick());
+    }
+    if (replay_index >= replay_moves.size()) {
+        replay_playing = false;
+        ui.replay.playing = false;
+    }
+}
+
+void App::replay_toggle(std::uint32_t now) {
+    if (!replay_active) return;
+    if (!replay_playing && replay_index >= replay_moves.size()) {
+        // Al final, «reproducir» vuelve a empezar desde el principio.
+        replay_game = game::Session(domain::PLAYER_X, replay_game.board().side(),
+                                    replay_game.board().win_length());
+        replay_index = 0;
+        ui.replay.index = 0;
+        ui.win_time = -1;
+        ui.last_move_cell = -1;
+        ui.last_move_player = ' ';
+    }
+    replay_playing = !replay_playing;
+    ui.replay.playing = replay_playing;
+    replay_last_step = now;
+    sfx.play(sound::click());
+}
+
+void App::replay_exit(std::uint32_t now) {
+    replay_active = false;
+    replay_playing = false;
+    ui.replay.playing = false;
+    back_from_overlay(now);
 }
 
 void App::toggle_sound() {
@@ -490,6 +622,13 @@ void App::on_round_over(std::uint32_t now) {
                        ? domain::PLAYER_X
                        : (st == domain::State::OWins ? domain::PLAYER_O : domain::EMPTY);
         r.level = engine.level();
+        // Se guardan también el tablero y las jugadas: son los que permiten
+        // REPETIR la partida después, incluso tras reiniciar el juego.
+        r.side = game.board().side();
+        r.k = game.board().win_length();
+        for (const game::Move& m : game.history()) {
+            r.moves.push_back(stats::MoveRecord{m.player, m.cell});
+        }
         history.add(r);
         (void)history.save(history_path);
         refresh_stats();
@@ -529,8 +668,18 @@ int App::hover_focus_next(int delta) {
         case ui::Screen::Result:
             ids = {ui::kHoverRevancha, ui::kHoverMenuResult, ui::kHoverStatsResult};
             break;
-        case ui::Screen::Stats:
-            ids = {ui::kHoverStatsBack};
+        case ui::Screen::Stats: {
+            // Las filas de últimas partidas que tienen jugadas guardadas
+            // también se pueden enfocar (Enter las abre en la repetición).
+            for (int i = 0; i < static_cast<int>(ui.recent_index.size()) && i < 4; ++i) {
+                if (ui.recent_can_replay[i]) ids.push_back(ui::kHoverRecentBase - i);
+            }
+            ids.push_back(ui::kHoverStatsBack);
+            break;
+        }
+        case ui::Screen::Replay:
+            ids = {ui::kHoverReplayPrev, ui::kHoverReplayPlay, ui::kHoverReplayNext,
+                   ui::kHoverReplayExit};
             break;
         case ui::Screen::Settings: {
             const int counts[ui::kSettingsRows] = {3, 2, 2, 2, 2, 2, 3, 3, 2};
@@ -609,7 +758,21 @@ void App::activate_hover(std::uint32_t now) {
             break;
 
         case ui::Screen::Stats:
-            if (h == ui::kHoverStatsBack) back_from_overlay(now);
+            if (h == ui::kHoverStatsBack) {
+                back_from_overlay(now);
+            } else if (h <= ui::kHoverRecentBase && h > ui::kHoverRecentBase - 4) {
+                const int row = ui::kHoverRecentBase - h;
+                if (row < static_cast<int>(ui.recent_index.size()) && ui.recent_can_replay[row]) {
+                    open_replay_entry(static_cast<std::size_t>(ui.recent_index[row]), now);
+                }
+            }
+            break;
+
+        case ui::Screen::Replay:
+            if (h == ui::kHoverReplayPrev) replay_step(-1, now, false);
+            else if (h == ui::kHoverReplayPlay) replay_toggle(now);
+            else if (h == ui::kHoverReplayNext) replay_step(+1, now, false);
+            else if (h == ui::kHoverReplayExit) replay_exit(now);
             break;
 
         case ui::Screen::Settings: {
@@ -682,6 +845,9 @@ void App::handle_key(SDL_Keycode key, std::uint32_t now) {
             case ui::Screen::Settings:
                 back_from_overlay(now);
                 break;
+            case ui::Screen::Replay:
+                replay_exit(now);
+                break;
             default:
                 go_menu(now);
                 break;
@@ -693,6 +859,23 @@ void App::handle_key(SDL_Keycode key, std::uint32_t now) {
     if (key == SDLK_l) {
         toggle_language();
         return;
+    }
+
+    // En la repetición las flechas son un paso atrás/adelante y el espacio
+    // arranca o para el avance automático.
+    if (ui.screen == ui::Screen::Replay) {
+        if (key == SDLK_LEFT) {
+            replay_step(-1, now, false);
+            return;
+        }
+        if (key == SDLK_RIGHT) {
+            replay_step(+1, now, false);
+            return;
+        }
+        if (key == SDLK_SPACE) {
+            replay_toggle(now);
+            return;
+        }
     }
 
     const bool arrow = key == SDLK_UP || key == SDLK_DOWN || key == SDLK_LEFT || key == SDLK_RIGHT;
@@ -735,6 +918,12 @@ void App::handle_key(SDL_Keycode key, std::uint32_t now) {
             undo_move(now);
         } else if (key == SDLK_m) {
             go_menu(now);
+        }
+    } else if (ui.screen == ui::Screen::Result) {
+        if (key == SDLK_r) {
+            new_round(now);  // revancha
+        } else if (key == SDLK_v) {
+            open_replay_from_game(now);  // repetir la partida recién jugada
         }
     } else if (ui.screen == ui::Screen::Menu) {
         if (key == SDLK_t) {  // rota el tema
@@ -919,6 +1108,13 @@ void App::update(std::uint32_t now) {
     ui.can_undo = !ui.online && !game.history().empty();
     ui.nodes_searched = (ui.settings.show_nodes && !ui.online) ? engine.nodes() : 0;
 
+    // --- Repetición: avance automático (una jugada cada 650 ms) ---
+    if (replay_active && ui.screen == ui::Screen::Replay && replay_playing &&
+        now - replay_last_step >= 650) {
+        replay_last_step = now;
+        replay_step(+1, now, true);
+    }
+
     // --- Fin de ronda: pasar a la pantalla de resultado ---
     if (ui.screen == ui::Screen::Playing && game.is_over()) {
         on_round_over(now);
@@ -931,7 +1127,7 @@ void App::update(std::uint32_t now) {
 //  Render
 // ----------------------------------------------------------------------------
 void App::render(SDL_Renderer* renderer) {
-    view::render(renderer, game, ui);
+    view::render(renderer, game, ui, replay_active ? &replay_game : nullptr);
 }
 
 }  // namespace app

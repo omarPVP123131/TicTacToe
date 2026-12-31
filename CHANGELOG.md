@@ -24,6 +24,20 @@ y documentación.
   «Añadir a pantalla de inicio» y la demo arranca sin red.
 - `tools/web_smoke.py` comprueba también la PWA: manifest enlazado con
   `standalone` y ≥2 iconos, y service worker registrado y activo.
+- **Repetición de partidas**: el historial guarda ahora las jugadas, el tamaño
+  del tablero y la marca de reto diario en el mismo fichero de texto (formato
+  extendido y compatible hacia atrás: `2026-12-30 X I X d m=3x3:X0,O4,X8`).
+  Pantalla nueva `REPETICIÓN` (se abre con `V` en el resultado o con un clic en
+  una partida de `ESTADÍSTICAS`): tablero reconstruido jugada a jugada,
+  progreso «JUGADA 3 DE 9», botones ◀ ▶ / reproducir-pausa / salir, avance
+  automático cada 650 ms y atajos de flechas + `ESPACIO`.
+
+### Corregido
+
+- Un empate se guardaba con el ganador en blanco y la línea **no se podía
+  volver a leer**: la carga fallaba entera y el historial se perdía al
+  arrancar. Ahora el empate se escribe como `-` y las líneas antiguas se
+  aceptan como empate.
 
 ---
 

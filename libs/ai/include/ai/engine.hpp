@@ -46,6 +46,11 @@ public:
     [[nodiscard]] Level level() const noexcept { return level_; }
     void set_level(Level level) noexcept { level_ = level; }
 
+    /// Cambia la semilla del generador (para que la misma secuencia de
+    /// jugadas salga siempre igual: p. ej. el reto diario, que usa una semilla
+    /// derivada de la fecha y es idéntico para todo el mundo).
+    void set_seed(std::uint64_t seed) noexcept { rng_ = rng::RandomEngine(seed); }
+
 private:
     /// Movimiento aleatorio: nivel Easy.
     [[nodiscard]] int random_move(const domain::Board& board);

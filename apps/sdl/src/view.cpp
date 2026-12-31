@@ -1017,14 +1017,37 @@ void draw_stats(Canvas& cv, const ui::UiState& ui, const Palette& p) {
     // Últimas partidas.
     cv.text(i18n::t("stats.recent"), 56.0f, static_cast<float>(ui::kStatsRecentY - 26.0f), 10.0f,
             p.text_dim, gfx::kLeft, 1.4f);
+    bool any_replayable = false;
+    for (std::size_t i = 0; i < ui.recent.size() && i < 4; ++i) {
+        if (i < ui.recent_can_replay.size() && ui.recent_can_replay[i]) any_replayable = true;
+    }
+    if (any_replayable) {
+        cv.text(i18n::t("stats.recent_hint"), 504.0f,
+                static_cast<float>(ui::kStatsRecentY - 26.0f), 8.5f,
+                ui::with_alpha(p.text_dim, 210), gfx::kRight, 0.6f);
+    }
     if (ui.recent.empty()) {
         cv.text(i18n::t("stats.no_games"), 56.0f, static_cast<float>(ui::kStatsRecentY), 11.0f,
                 ui::with_alpha(p.text_dim, 170), gfx::kLeft, 0.8f);
     } else {
         for (std::size_t i = 0; i < ui.recent.size() && i < 4; ++i) {
             const float y = static_cast<float>(ui::kStatsRecentY) + static_cast<float>(i) * 27.0f;
-            cv.round_rect(56.0f, y - 4.0f, 448.0f, 23.0f, 10.0f, ui::with_alpha(p.card, 170));
+            // Las entradas con jugadas guardadas se pueden abrir: un clic (o
+            // Enter tras enfocarlas) las reproduce en la pantalla de repetición.
+            const bool can = i < ui.recent_can_replay.size() && ui.recent_can_replay[i];
+            const bool hover = can && ui.hover == ui::kHoverRecentBase - static_cast<int>(i);
+            cv.round_rect(56.0f, y - 4.0f, 448.0f, 23.0f, 10.0f,
+                          ui::with_alpha(hover ? p.card_hi : p.card, hover ? 235 : 170));
+            if (hover) {
+                cv.round_rect_ring(56.0f, y - 4.0f, 448.0f, 23.0f, 10.0f, 1.1f,
+                                   ui::with_alpha(ui::mix(p.border, p.accent, 0.85f), 230));
+            }
             cv.text(ui.recent[i], 70.0f, y, 10.5f, p.text, gfx::kLeft, 0.6f);
+            if (can) {
+                // Marca de «se puede repetir»: un triangulito a la derecha.
+                const float tri[6] = {482.0f, y + 0.5f, 482.0f, y + 11.5f, 493.0f, y + 6.0f};
+                cv.polyline(tri, 3, 1.7f, hover ? p.accent : ui::with_alpha(p.text_dim, 200), true);
+            }
         }
     }
 
@@ -1113,10 +1136,87 @@ void draw_settings(Canvas& cv, const ui::UiState& ui, const Palette& p) {
             ui::with_alpha(p.text_dim, 190), gfx::kCenter, 0.9f);
 }
 
+// --- Pantalla: REPETICIÓN -------------------------------------------------------
+// Repasa una partida guardada jugada a jugada. El tablero es el mismo que en
+// la partida (draw_board); aquí solo cambia lo que hay debajo: progreso y
+// controles (anterior, reproducir/pausa, siguiente, salir).
+void draw_replay(Canvas& cv, const game::Session& session, const ui::UiState& ui,
+                 const Palette& p) {
+    cv.text_shadow(i18n::t("replay.title"), ui::kScreenWidth * 0.5f, 44.0f, 30.0f, p.accent,
+                   gfx::kCenter, 2.0f, 3.0f, 80);
+    cv.text_gradient(i18n::t("replay.title"), ui::kScreenWidth * 0.5f, 44.0f, 30.0f,
+                     ui::lighten(p.accent, 0.15f), p.accent2, gfx::kCenter);
+
+    // Subtítulo: fecha · resultado · nivel.
+    const char* result = ui.replay.result == 0
+                             ? i18n::t("stats.result_win")
+                             : (ui.replay.result == 1 ? i18n::t("stats.result_loss")
+                                                      : i18n::t("stats.result_draw"));
+    const char* level = ui.replay.level == 0
+                            ? i18n::t("level.easy")
+                            : (ui.replay.level == 1 ? i18n::t("level.normal")
+                                                    : i18n::t("level.invincible"));
+    const std::string sub = ui.replay.date + "  ·  " + result + "  ·  " + level;
+    cv.text(sub, ui::kScreenWidth * 0.5f, 86.0f, 10.5f, p.text_dim, gfx::kCenter, 1.2f);
+
+    // Tablero reconstruido hasta la jugada actual (sin hover ni entrada).
+    draw_board(cv, session, ui, p, false, 0.0f);
+
+    // Píldora de progreso: «JUGADA 3 DE 9».
+    {
+        const int idx = ui.replay.index;
+        const int total = ui.replay.total;
+        const std::string text = std::string(i18n::t("replay.move")) + std::to_string(idx) +
+                                 std::string(i18n::t("replay.of")) + std::to_string(total);
+        const float px = 13.0f;
+        const float tw = font::text_width(text, px, 0.8f);
+        const float w = std::min(440.0f, tw + 54.0f);
+        const float x = (ui::kScreenWidth - w) * 0.5f;
+        const float y = static_cast<float>(ui::kPlayingTurnY);
+        const float h = 30.0f;
+        cv.round_rect(x, y, w, h, 15.0f, ui::with_alpha(p.card, 220));
+        cv.round_rect_ring(x, y, w, h, 15.0f, 1.3f, ui::with_alpha(p.border, 200));
+        const bool at_end = total > 0 && idx >= total;
+        const SDL_Color dot = at_end ? p.highlight : (ui.replay.playing ? p.accent2 : p.player_x);
+        cv.circle(x + 18.0f, y + h * 0.5f, 4.5f, dot);
+        cv.text(text, x + w * 0.5f + 8.0f, centered_y(y, h, px), px, p.text, gfx::kCenter, 0.8f);
+
+        // Barra de progreso bajo la píldora.
+        const float bx = 60.0f;
+        const float bw = 440.0f;
+        const float by = y + 40.0f;
+        const float bh = 7.0f;
+        cv.round_rect(bx, by, bw, bh, 3.5f, ui::with_alpha(p.bg_top, 210));
+        cv.round_rect_ring(bx, by, bw, bh, 3.5f, 1.0f, ui::with_alpha(p.border, 170));
+        const float frac = total > 0 ? static_cast<float>(idx) / static_cast<float>(total) : 0.0f;
+        if (frac > 0.02f) {
+            cv.gradient_rect(bx, by, std::max(7.0f, bw * frac), bh, p.accent, p.accent2);
+        }
+    }
+
+    // Controles.
+    draw_button(cv, ui::replay_button_rect(0), "", BtnKind::Secondary, ui,
+                ui.hover == ui::kHoverReplayPrev, ui::is_pressed(ui, ui::kHoverReplayPrev), false,
+                Icon::Prev, true, p);
+    draw_button(cv, ui::replay_button_rect(1), "", BtnKind::Primary, ui,
+                ui.hover == ui::kHoverReplayPlay, ui::is_pressed(ui, ui::kHoverReplayPlay), false,
+                ui.replay.playing ? Icon::Pause : Icon::Play, true, p);
+    draw_button(cv, ui::replay_button_rect(2), "", BtnKind::Secondary, ui,
+                ui.hover == ui::kHoverReplayNext, ui::is_pressed(ui, ui::kHoverReplayNext), false,
+                Icon::Next, true, p);
+    draw_button(cv, ui::replay_button_rect(3), i18n::t("stats.back"), BtnKind::Secondary, ui,
+                ui.hover == ui::kHoverReplayExit, ui::is_pressed(ui, ui::kHoverReplayExit), false,
+                Icon::Back, true, p);
+    cv.text(i18n::t("replay.hint"), ui::kScreenWidth * 0.5f,
+            static_cast<float>(ui::kReplayHintY), 8.5f, ui::with_alpha(p.text_dim, 175),
+            gfx::kCenter, 0.7f);
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------------
-void render(SDL_Renderer* r, const game::Session& game, const ui::UiState& ui) {
+void render(SDL_Renderer* r, const game::Session& game, const ui::UiState& ui,
+            const game::Session* replay) {
     const Palette p = ui::palette_for(ui.settings.theme);
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
 
@@ -1144,6 +1244,10 @@ void render(SDL_Renderer* r, const game::Session& game, const ui::UiState& ui) {
         case ui::Screen::Settings:
             draw_background(cv, ui, p);
             draw_settings(cv, ui, p);
+            break;
+        case ui::Screen::Replay:
+            draw_background(cv, ui, p);
+            if (replay) draw_replay(cv, *replay, ui, p);
             break;
     }
 

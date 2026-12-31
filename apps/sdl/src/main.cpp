@@ -225,6 +225,24 @@ void prepare_capture(app::App& app, const std::string& state, std::uint32_t now)
             std::string("2026-12-28  ") + i18n::t("stats.result_draw") + "  " + i18n::t("level.normal"),
             std::string("2026-12-28  ") + i18n::t("stats.result_win") + "  " + i18n::t("level.easy")};
         app.ui.screen = ui::Screen::Stats;
+    } else if (state == "replay") {
+        // Partida de ejemplo con jugadas guardadas: se entra en la repetición
+        // y se avanza hasta el final (la X gana con la fila superior).
+        stats::GameResult r;
+        r.date = "2026-12-30";
+        r.result = stats::Result::XWins;
+        r.level = ai::Level::Invincible;
+        r.winner = domain::PLAYER_X;
+        r.side = 3;
+        r.k = 3;
+        r.moves = {{'X', 0}, {'O', 4}, {'X', 1}, {'O', 3}, {'X', 2}};
+        app.history = stats::History();
+        app.history.add(r);
+        app.refresh_stats();
+        app.open_replay_entry(0, now);
+        app.replay_step(5, now, false);
+        app.ui.screen_time = now - 1000;  // sin fundido de entrada
+        app.ui.last_move_time = now - 1000;  // animación de la ficha terminada
     } else if (state == "online") {
         // Partida online de ejemplo: soy la O y la X del rival ya abrió.
         fill_partial_game(app.game, 2);
@@ -251,7 +269,7 @@ void print_usage() {
     std::printf(
         "Tres en Raya — frontend SDL2\n"
         "uso: tresenraya_sdl [opciones]\n"
-        "  --captura|--capture <archivo> [menu|playing|result|stats|settings|online] [tema]\n"
+        "  --captura|--capture <archivo> [menu|playing|result|stats|settings|online|replay] [tema]\n"
         "  --gif <prefijo>        genera frames BMP de una jugada animada\n"
         "  --tema|--theme 0|1|2   oscuro (0), claro (1), retro (2)\n"
         "  --idioma|--language es|en   idioma de la interfaz\n"

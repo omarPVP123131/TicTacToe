@@ -581,6 +581,34 @@ void icon(Canvas& cv, Icon id, float cx, float cy, float size, SDL_Color c, floa
             }
             break;
         }
+        case Icon::Play: {
+            // Triángulo hacia la derecha (contorno).
+            const float tri[6] = {-0.34f, -0.56f, 0.6f, 0.0f, -0.34f, 0.56f};
+            icon_line(cv, tri, 3, cx, cy, half, lw, c, true);
+            break;
+        }
+        case Icon::Pause: {
+            const float b1[4] = {-0.34f, -0.56f, -0.34f, 0.56f};
+            const float b2[4] = {0.34f, -0.56f, 0.34f, 0.56f};
+            icon_line(cv, b1, 2, cx, cy, half, lw * 1.5f, c);
+            icon_line(cv, b2, 2, cx, cy, half, lw * 1.5f, c);
+            break;
+        }
+        case Icon::Prev: {
+            // Barra + triángulo hacia la izquierda.
+            const float bar[4] = {-0.6f, -0.56f, -0.6f, 0.56f};
+            icon_line(cv, bar, 2, cx, cy, half, lw, c);
+            const float tri[6] = {0.56f, -0.56f, 0.56f, 0.56f, -0.12f, 0.0f};
+            icon_line(cv, tri, 3, cx, cy, half, lw, c, true);
+            break;
+        }
+        case Icon::Next: {
+            const float bar[4] = {0.6f, -0.56f, 0.6f, 0.56f};
+            icon_line(cv, bar, 2, cx, cy, half, lw, c);
+            const float tri[6] = {-0.56f, -0.56f, -0.56f, 0.56f, 0.12f, 0.0f};
+            icon_line(cv, tri, 3, cx, cy, half, lw, c, true);
+            break;
+        }
     }
 }
 

@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "ai/engine.hpp"
 #include "game/session.hpp"
@@ -54,6 +55,14 @@ struct App {
     int autopilot_rounds = 0;
     int autopilot_target = 3;
 
+    // --- Repetición de una partida guardada ---
+    bool replay_active = false;
+    game::Session replay_game;
+    std::vector<game::Move> replay_moves;   // jugadas completas
+    std::size_t replay_index = 0;           // jugadas aplicadas
+    bool replay_playing = false;            // avance automático
+    std::uint32_t replay_last_step = 0;
+
     // --- Ciclo de vida ---
     void init();
     void shutdown();
@@ -74,6 +83,13 @@ struct App {
     void toggle_sound();
     void toggle_language();       // español ↔ inglés en caliente
     void set_hover(int id);
+
+    // --- Repetición (REPLAY) ---
+    void open_replay_from_game(std::uint32_t now);              // desde el resultado
+    void open_replay_entry(std::size_t entry_index, std::uint32_t now);
+    void replay_step(int delta, std::uint32_t now, bool auto_play);
+    void replay_toggle(std::uint32_t now);
+    void replay_exit(std::uint32_t now);
 
     // --- Ajustes ---
     void load_settings();

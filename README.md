@@ -62,6 +62,10 @@ Ventana 16:9 (letterbox, escena 560×780 escalada sin deformar):
 - **Deshacer** jugada: botón `DESHACER` o tecla `Z` (usa `game::Session::undo()`).
 - **Historial y estadísticas** por nivel en `historial.txt` (librería `stats`),
   con pantalla `ESTADISTICAS`.
+- **Repetición de partidas**: cada entrada del historial guarda también sus
+  jugadas; desde `ESTADISTICAS` (clic en una partida) o con la tecla `V` en la
+  pantalla de resultado se puede **volver a ver la partida jugada a jugada**
+  (botones ◀ ▶, avance automático con `ESPACIO`).
 - **Sonido** con sintetizador propio (`libs/sound/`): `tick`, `click`, `victory` y
   `draw`, sin SDL_mixer y sin archivos externos. Botón de silencio.
 - **Accesibilidad** por teclado (flechas + Enter, atajos 1-9 / N / Z) y ratón.
