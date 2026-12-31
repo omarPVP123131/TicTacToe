@@ -54,18 +54,18 @@ cmake --build build -j4
 ### Binarios ya compilados (CI)
 
 `binarios.yml` deja paquetes listos para jugar **al etiquetar una versión**
-(`git tag v2.3.0 && git push origin v2.3.0`) o lanzándolo a mano desde la
+(`git tag v2.4.0 && git push origin v2.4.0`) o lanzándolo a mano desde la
 pestaña Actions (*Run workflow*). No corre en cada push: el binario ya se
 compila y se prueba en `ci.yml`, y repetirlo era el mismo trabajo dos veces.
 
 | Plataforma | Archivo | Uso |
 |---|---|---|
-| Linux x86_64 | `tresenraya-2.3.0-linux-x86_64.tar.gz` | `tar xzf … && ./tresenraya_sdl` |
-| Windows x86_64 | `tresenraya-2.3.0-windows-x86_64.zip` | descomprimir y ejecutar `tresenraya_sdl.exe` |
+| Linux x86_64 | `tresenraya-2.4.0-linux-x86_64.tar.gz` | `tar xzf … && ./tresenraya_sdl` |
+| Windows x86_64 | `tresenraya-2.4.0-windows-x86_64.zip` | descomprimir y ejecutar `tresenraya_sdl.exe` |
 
 - **Artefactos**: pestaña Actions → última ejecución → *Artifacts* →
   `binarios-linux-x86_64` / `binarios-windows-x86_64` (y `web-jugable`).
-- **Release**: al subir una etiqueta `v*` (p. ej. `v2.3.0`) se publica una
+- **Release**: al subir una etiqueta `v*` (p. ej. `v2.4.0`) se publica una
   Release con los dos binarios y sus `*.sha256`:
   <https://github.com/omarPVP123131/TicTacToe/releases>.
 - Verificar: `sha256sum -c *.sha256` (Linux) / `Get-FileHash … -Algorithm SHA256` (Windows).

@@ -2,7 +2,7 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.1.0/) y
 [SemVer](https://semver.org/lang/es/). El proyecto se empaqueta como
-`tresenraya` (CPack) con versión **2.3.0**.
+`tresenraya` (CPack) con versión **2.4.0**.
 
 La idea de este proyecto salió de una versión de consola del mismo juego escrita
 por Leonardo (`github.com/Leonardo-dev02`). Todo el código de este repositorio es
@@ -456,5 +456,6 @@ vectorial propio, 11 suites, CI y documentación, todo escrito desde cero.
 
 ---
 
+[2.4.0]: https://github.com/omarPVP123131/TicTacToe/releases/tag/v2.4.0
 [2.3.0]: https://github.com/omarPVP123131/TicTacToe/releases/tag/v2.3.0
 [2.2.0]: https://github.com/omarPVP123131/TicTacToe/releases/tag/v2.2.0

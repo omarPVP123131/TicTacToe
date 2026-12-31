@@ -275,13 +275,13 @@ Every CI run leaves two ready-to-use packages, each with its SHA-256:
 
 | Platform | File | How to play |
 |---|---|---|
-| Linux x86_64 | `tresenraya-2.3.0-linux-x86_64.tar.gz` | `tar xzf … && ./tresenraya_sdl` |
-| Windows x86_64 | `tresenraya-2.3.0-windows-x86_64.zip` | unzip and run `tresenraya_sdl.exe` |
+| Linux x86_64 | `tresenraya-2.4.0-linux-x86_64.tar.gz` | `tar xzf … && ./tresenraya_sdl` |
+| Windows x86_64 | `tresenraya-2.4.0-windows-x86_64.zip` | unzip and run `tresenraya_sdl.exe` |
 
 - **Download**: **Actions** tab → latest run → *Artifacts* →
   `binarios-linux-x86_64` / `binarios-windows-x86_64` (the web build is
   `web-jugable`).
-- **Releases**: pushing a `v*` tag (e.g. `v2.3.0`) makes
+- **Releases**: pushing a `v*` tag (e.g. `v2.4.0`) makes
   `.github/workflows/binarios.yml` create a **Release** with both binaries
   attached: <https://github.com/omarPVP123131/TicTacToe/releases>.
 - Each package carries `tresenraya_sdl`, `tresenraya_console` and `doc/` with

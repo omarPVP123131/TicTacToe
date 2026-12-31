@@ -273,12 +273,12 @@ Cada ejecución de CI deja dos paquetes listos para usar, con su SHA-256:
 
 | Plataforma | Archivo | Cómo se juega |
 |---|---|---|
-| Linux x86_64 | `tresenraya-2.3.0-linux-x86_64.tar.gz` | `tar xzf … && ./tresenraya_sdl` |
-| Windows x86_64 | `tresenraya-2.3.0-windows-x86_64.zip` | descomprimir y ejecutar `tresenraya_sdl.exe` |
+| Linux x86_64 | `tresenraya-2.4.0-linux-x86_64.tar.gz` | `tar xzf … && ./tresenraya_sdl` |
+| Windows x86_64 | `tresenraya-2.4.0-windows-x86_64.zip` | descomprimir y ejecutar `tresenraya_sdl.exe` |
 
 - **Descargar**: pestaña **Actions** → última ejecución → *Artifacts* →
   `binarios-linux-x86_64` / `binarios-windows-x86_64` (la web va en `web-jugable`).
-- **Versiones**: al subir una etiqueta `v*` (p. ej. `v2.3.0`) el workflow
+- **Versiones**: al subir una etiqueta `v*` (p. ej. `v2.4.0`) el workflow
   `.github/workflows/binarios.yml` crea la **Release** con los dos binarios
   adjuntos: <https://github.com/omarPVP123131/TicTacToe/releases>.
 - Cada paquete lleva `tresenraya_sdl`, `tresenraya_console` y `doc/` con
