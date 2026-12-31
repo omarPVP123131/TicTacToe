@@ -382,6 +382,8 @@ def main() -> int:
         if out is None:
             tmp_dir = tempfile.mkdtemp(prefix="ttt-e2e-")
             out = tmp_dir
+        else:
+            os.makedirs(out, exist_ok=True)
         return asyncio.run(run(url, out, args.compare or REF_DIR, False))
     finally:
         httpd.shutdown()
