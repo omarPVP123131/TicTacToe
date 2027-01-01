@@ -231,6 +231,59 @@ int main() {
         CHECK(h.daily_streak("2026-12-27") == 0);
     }
 
+    // --- Mini-gráfico: actividad de los últimos 7 días ------------------------
+    {
+        stats::History h;
+        auto add = [&h](const char* date, stats::Result r) {
+            stats::GameResult g;
+            g.date = date;
+            g.result = r;
+            g.level = ai::Level::Normal;
+            h.add(g);
+        };
+        add("2026-12-24", stats::Result::XWins);
+        add("2026-12-24", stats::Result::OWins);
+        add("2026-12-26", stats::Result::XWins);
+        add("2026-12-26", stats::Result::XWins);
+        add("2026-12-26", stats::Result::Draw);
+        add("2026-12-30", stats::Result::XWins);
+        const std::vector<stats::DayStat> week = h.last_days("2026-12-30", 7);
+        CHECK(week.size() == 7);
+        CHECK(week[0].date == "2026-12-24" && week[6].date == "2026-12-30");
+        CHECK(week[0].games == 2 && week[0].wins == 1);
+        CHECK(week[1].games == 0 && week[1].wins == 0);
+        CHECK(week[2].games == 3 && week[2].wins == 2);
+        CHECK(week[3].games == 0 && week[4].games == 0 && week[5].games == 0);
+        CHECK(week[6].games == 1 && week[6].wins == 1);
+        // La ventana cruza el cambio de mes y de año sin perder días.
+        const std::vector<stats::DayStat> xmas = h.last_days("2027-01-02", 7);
+        CHECK(xmas.size() == 7 && xmas[0].date == "2026-12-27" && xmas[6].date == "2027-01-02");
+        CHECK(xmas[0].games == 0 && xmas[3].games == 1 && xmas[3].date == "2026-12-30");
+        CHECK(h.last_days("2026-12-30", 0).empty());
+        CHECK(h.last_days("2026-12-30", -3).empty());
+        // Las partidas de puzle y de reto cuentan como partidas normales.
+        stats::GameResult pz;
+        pz.date = "2026-12-29";
+        pz.result = stats::Result::XWins;
+        pz.puzzle = true;
+        h.add(pz);
+        const std::vector<stats::DayStat> week2 = h.last_days("2026-12-30", 7);
+        CHECK(week2[5].games == 1 && week2[5].wins == 1);
+
+        // La racha de retos diarios cruza el cambio de año (enero y febrero
+        // ya se calculan bien: antes el día anterior fallaba en esos meses).
+        stats::History hs;
+        for (const char* day : {"2026-12-30", "2026-12-31", "2027-01-01"}) {
+            stats::GameResult g;
+            g.date = day;
+            g.result = stats::Result::XWins;
+            g.daily = true;
+            hs.add(g);
+        }
+        CHECK(hs.daily_streak("2027-01-01") == 3);
+        CHECK(hs.daily_streak("2027-01-02") == 3);
+    }
+
     std::printf("==== STATS: %d checks, %d fallos ====\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

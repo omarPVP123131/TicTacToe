@@ -131,6 +131,7 @@ const Entry kTable[] = {
     {"stats.total", "TOTAL: ", "TOTAL: "},
     {"stats.win_pct_total", "% DE VICTORIAS", "% WINS"},
     {"stats.recent", "ULTIMAS PARTIDAS", "RECENT GAMES"},
+    {"stats.week", "ACTIVIDAD · 7 DIAS", "ACTIVITY · 7 DAYS"},
     {"stats.no_games", "SIN PARTIDAS TODAVIA", "NO GAMES YET"},
     {"stats.back", "VOLVER", "BACK"},
     {"stats.back_hint", "ESC O CLIC PARA VOLVER", "ESC OR CLICK TO GO BACK"},

@@ -59,6 +59,13 @@ struct LevelStats {
     std::uint64_t total() const noexcept { return wins + losses + draws; }
 };
 
+/// Actividad de un día: partidas jugadas y ganadas (la X es la persona).
+struct DayStat {
+    std::string date;  // YYYY-MM-DD
+    int games = 0;
+    int wins = 0;
+};
+
 /// Historial de partidas. Se carga desde un archivo y se guarda de nuevo.
 class History {
 public:
@@ -87,6 +94,11 @@ public:
     /// ¿Se ha intentado ya el puzle de hoy? (hay una entrada puzzle con esa
     /// fecha, se haya ganado o no).
     [[nodiscard]] bool puzzle_played(const std::string& today) const;
+
+    /// Actividad de los últimos `days` días, del más antiguo al más reciente
+    /// (hoy es el último). Es lo que dibuja el mini-gráfico de barras de la
+    /// pantalla de estadísticas.
+    [[nodiscard]] std::vector<DayStat> last_days(const std::string& today, int days = 7) const;
 
     /// Guarda el historial en un texto plano. Devuelve false si no se puede.
     [[nodiscard]] bool save(const std::string& path) const;

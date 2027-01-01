@@ -72,8 +72,31 @@ void civil_from_days(long long z, int& y, unsigned& m, unsigned& d) {
     const unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
     const unsigned mp = (5 * doy + 2) / 153;
     d = doy - (153 * mp + 2) / 5 + 1;
-    m = mp + (mp < 10 ? 3u : 9u);
-    y += (m <= 2);
+    // `mp` va de 0 (marzo) a 11 (febrero del año siguiente): los dos últimos
+    // son enero y febrero, que cierran el año en curso.
+    if (mp >= 10) {
+        m = mp - 9;
+        y += 1;
+    } else {
+        m = mp + 3;
+    }
+}
+
+// Día siguiente a "YYYY-MM-DD". Si la fecha no se entiende, devuelve la misma.
+std::string next_day(const std::string& date) {
+    int y = 0;
+    int m = 0;
+    int d = 0;
+    if (std::sscanf(date.c_str(), "%4d-%2d-%2d", &y, &m, &d) != 3) return date;
+    if (m < 1 || m > 12 || d < 1 || d > 31) return date;
+    int ny = 0;
+    unsigned nm = 0;
+    unsigned nd = 0;
+    civil_from_days(days_from_civil(y, static_cast<unsigned>(m), static_cast<unsigned>(d)) + 1,
+                    ny, nm, nd);
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "%04d-%02u-%02u", ny, nm, nd);
+    return std::string(buf);
 }
 
 // Día anterior a "YYYY-MM-DD". Si la fecha no se entiende, devuelve la misma.
@@ -162,6 +185,26 @@ bool History::puzzle_played(const std::string& today) const {
         if (e.puzzle && e.date == today) return true;
     }
     return false;
+}
+
+std::vector<DayStat> History::last_days(const std::string& today, int days) const {
+    std::vector<DayStat> out;
+    if (days <= 0) return out;
+    // Se retrocede hasta el primer día de la ventana y se avanza rellenando.
+    std::string day = today;
+    for (int i = 1; i < days; ++i) day = prev_day(day);
+    for (int i = 0; i < days; ++i) {
+        DayStat d;
+        d.date = day;
+        for (const GameResult& e : entries_) {
+            if (e.date != day) continue;
+            ++d.games;
+            if (e.result == Result::XWins) ++d.wins;
+        }
+        out.push_back(d);
+        day = next_day(day);
+    }
+    return out;
 }
 
 bool History::load(const std::string& path) {

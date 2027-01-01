@@ -264,6 +264,12 @@ struct UiState {
     int puzzle_today_state = 0;  // 0 sin intentar · 1 resuelto · 2 fallado
     int preset_moves = 0;        // jugadas que ya trae la posición del puzle
 
+    // --- Mini-gráfico de actividad: últimos 7 días ---
+    static constexpr int kWeekDays = 7;
+    int week_games[kWeekDays] = {0, 0, 0, 0, 0, 0, 0};  // partidas por día
+    int week_wins[kWeekDays] = {0, 0, 0, 0, 0, 0, 0};   // victorias por día
+    int week_day[kWeekDays] = {0, 0, 0, 0, 0, 0, 0};    // día del mes de cada barra
+
     // --- Compartir resultado (reto/puzle diario) ---
     bool share_open = false;     // panel de compartir abierto
     bool share_copied = false;   // ¿se pudo copiar al portapapeles?
@@ -465,7 +471,7 @@ inline bool share_close_at(int x, int y) {
 // --- Geometría de ESTADÍSTICAS ----------------------------------------------------
 inline constexpr int kStatsCardY = 120;
 inline constexpr int kStatsCardH = 360;
-inline SDL_Rect stats_row_rect(int i) { return {56, 140 + i * 100, 448, 92}; }
+inline SDL_Rect stats_row_rect(int i) { return {56, 132 + i * 80, 448, 76}; }
 inline SDL_Rect stats_back_rect() { return {160, 646, 240, 52}; }
 inline constexpr int kStatsRecentY = 520;
 inline SDL_Rect stats_recent_row_rect(int i) { return {56, kStatsRecentY - 4 + i * 27, 448, 23}; }

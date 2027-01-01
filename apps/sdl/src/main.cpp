@@ -231,6 +231,14 @@ void prepare_capture(app::App& app, const std::string& state, std::uint32_t now)
         app.ui.daily_streak = 4;
         app.ui.puzzle_today_state = 1;
         app.ui.puzzle_today_done = true;
+        // Mini-gráfico de ejemplo: 7 días con altibajos (el último es hoy).
+        const int games[7] = {2, 0, 3, 1, 4, 2, 1};
+        const int wins[7] = {1, 0, 2, 1, 3, 1, 1};
+        for (int i = 0; i < 7; ++i) {
+            app.ui.week_games[i] = games[i];
+            app.ui.week_wins[i] = wins[i];
+            app.ui.week_day[i] = 24 + i;
+        }
         app.ui.screen = ui::Screen::Stats;
     } else if (state == "replay") {
         // Partida de ejemplo con jugadas guardadas: se entra en la repetición

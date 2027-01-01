@@ -1115,7 +1115,7 @@ void draw_stats(Canvas& cv, const ui::UiState& ui, const Palette& p) {
 
     // Totales.
     {
-        const float y = static_cast<float>(ui::kStatsCardY + ui::kStatsCardH - 44.0f);
+        const float y = 384.0f;
         cv.quad(56.0f, y - 12.0f, 448.0f, 1.0f, ui::with_alpha(p.border, 150));
         const int pct = total_all > 0 ? static_cast<int>(std::lround(100.0 * static_cast<double>(wins_all) / static_cast<double>(total_all))) : 0;
         cv.text(std::string(i18n::t("stats.total")) + std::to_string(total_all) +
@@ -1127,7 +1127,7 @@ void draw_stats(Canvas& cv, const ui::UiState& ui, const Palette& p) {
 
     // Reto diario: si hoy ya está hecho y la racha de días seguidos ganados.
     {
-        const float y = static_cast<float>(ui::kStatsCardY + ui::kStatsCardH - 18.0f);
+        const float y = 402.0f;
         cv.text(i18n::t(ui.daily_today_done ? "stats.daily_today" : "stats.daily_today_todo"), 56.0f,
                 y, 9.5f, ui.daily_today_done ? p.accent : p.text_dim, gfx::kLeft, 0.6f);
         const std::string streak = std::string(i18n::t("stats.daily_streak")) +
@@ -1144,6 +1144,46 @@ void draw_stats(Canvas& cv, const ui::UiState& ui, const Palette& p) {
                 : ui.puzzle_today_state == 2 ? ui::with_alpha(p.text_dim, 200)
                                              : p.text_dim,
                 gfx::kCenter, 0.6f);
+    }
+
+    // Mini-gráfico de actividad: una barra por día de los últimos 7 días.
+    // La parte de abajo (acento) son victorias y la de arriba (tenue) el resto
+    // de partidas; el carril de hoy lleva un aro.
+    {
+        cv.text(i18n::t("stats.week"), 56.0f, 418.0f, 8.5f, p.text_dim, gfx::kLeft, 1.2f);
+        int max_games = 3;
+        for (int i = 0; i < ui::UiState::kWeekDays; ++i) {
+            max_games = std::max(max_games, ui.week_games[i]);
+        }
+        const float base_y = 462.0f;
+        const float max_h = 32.0f;
+        const float bw = 40.0f;
+        const float gap = 24.0f;
+        const float x0 = 68.0f;
+        for (int i = 0; i < ui::UiState::kWeekDays; ++i) {
+            const float x = x0 + static_cast<float>(i) * (bw + gap);
+            const int g = ui.week_games[i];
+            const int w = ui.week_wins[i];
+            const bool today = (i == ui::UiState::kWeekDays - 1);
+            cv.round_rect(x, base_y - max_h, bw, max_h, 6.0f, ui::with_alpha(p.bg_top, 170));
+            if (today) {
+                cv.round_rect_ring(x, base_y - max_h, bw, max_h, 6.0f, 1.1f,
+                                   ui::with_alpha(p.accent2, 210));
+            }
+            if (g > 0) {
+                const float h_all = std::max(4.0f, max_h * static_cast<float>(g) /
+                                                       static_cast<float>(max_games));
+                const float h_win = h_all * static_cast<float>(w) / static_cast<float>(g);
+                cv.round_rect(x, base_y - h_all, bw, h_all, 6.0f, ui::with_alpha(p.text_dim, 150));
+                if (h_win > 0.5f) {
+                    cv.round_rect(x, base_y - h_win, bw, h_win, 5.0f, p.accent);
+                }
+            }
+            if (ui.week_day[i] > 0) {
+                cv.text(std::to_string(ui.week_day[i]), x + bw * 0.5f, base_y + 3.0f, 8.0f,
+                        today ? p.accent : p.text_dim, gfx::kCenter, 0.4f);
+            }
+        }
     }
 
     // Últimas partidas.

@@ -183,6 +183,19 @@ void App::refresh_stats() {
     ui.puzzle_today_done = history.puzzle_solved(today);
     ui.puzzle_today_state =
         ui.puzzle_today_done ? 1 : (history.puzzle_played(today) ? 2 : 0);
+    // Mini-gráfico de los últimos 7 días (del más antiguo a hoy).
+    const std::vector<stats::DayStat> week = history.last_days(today, ui::UiState::kWeekDays);
+    for (int i = 0; i < ui::UiState::kWeekDays; ++i) {
+        ui.week_games[i] = 0;
+        ui.week_wins[i] = 0;
+        ui.week_day[i] = 0;
+        if (i < static_cast<int>(week.size())) {
+            ui.week_games[i] = week[static_cast<std::size_t>(i)].games;
+            ui.week_wins[i] = week[static_cast<std::size_t>(i)].wins;
+            const std::string& date = week[static_cast<std::size_t>(i)].date;
+            if (date.size() >= 10) ui.week_day[i] = std::atoi(date.c_str() + 8);
+        }
+    }
 
     ui.recent.clear();
     ui.recent_index.clear();
