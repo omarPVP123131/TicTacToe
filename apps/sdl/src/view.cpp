@@ -621,6 +621,8 @@ void draw_menu(Canvas& cv, const ui::UiState& ui, const Palette& p) {
     } else {
         daily_desc = i18n::t(ui.daily_today_done ? "menu.daily_done" : "menu.daily_todo");
     }
+    const std::string puzzle_desc =
+        i18n::t(ui.puzzle_today_state == 1 ? "menu.puzzle_done" : "menu.puzzle_todo");
     struct Mode {
         const char* title;
         std::string desc;
@@ -636,6 +638,7 @@ void draw_menu(Canvas& cv, const ui::UiState& ui, const Palette& p) {
         {i18n::t("menu.mode_daily"), daily_desc, Icon::Calendar, ui::kHoverDaily},
         {i18n::t("menu.mode_spectator"), i18n::t("menu.mode_spectator_desc"), Icon::Eye,
          ui::kHoverSpectator},
+        {i18n::t("menu.mode_puzzle"), puzzle_desc, Icon::Puzzle, ui::kHoverPuzzle},
     };
     for (int i = 0; i < ui::kMenuModes; ++i) {
         const SDL_Rect r = ui::menu_mode_rect(i);
@@ -749,7 +752,7 @@ void draw_playing(Canvas& cv, const game::Session& game, const ui::UiState& ui, 
     draw_icon_button(cv, ui::playing_icon_rect(1), Icon::Settings, ui, ui.hover == ui::kHoverGear,
                      ui::is_pressed(ui, ui::kHoverGear), false, p);
 
-    if (ui.online || ui.daily) {
+    if (ui.online || ui.daily || ui.puzzle) {
         // Píldora superior: en online, rol + rival; en el reto diario, la
         // fecha (el reto es el mismo para todo el mundo).
         std::string info;
@@ -760,6 +763,8 @@ void draw_playing(Canvas& cv, const game::Session& game, const ui::UiState& ui, 
                         ? std::string(i18n::t("online.rival")) + ui.peer
                         : std::string());
             ready = ui.online_ready;
+        } else if (ui.puzzle) {
+            info = std::string(i18n::t("playing.puzzle")) + ui.puzzle_date;
         } else {
             info = std::string(i18n::t("playing.daily")) + ui.daily_date;
         }
@@ -934,7 +939,8 @@ void draw_result(Canvas& cv, const game::Session& game, const ui::UiState& ui, c
             big = i18n::t("result.in_progress");
             break;
     }
-    const int total_moves = static_cast<int>(game.history().size());
+    const int total_moves =
+        std::max(0, static_cast<int>(game.history().size()) - ui.preset_moves);
     sub = std::to_string(total_moves) +
           std::string(total_moves == 1 ? i18n::t("result.move_one") : i18n::t("result.move_many"));
     if (game.state() == domain::State::Draw) sub = i18n::t("result.board_full");
@@ -960,6 +966,13 @@ void draw_result(Canvas& cv, const game::Session& game, const ui::UiState& ui, c
                               " " + std::to_string(ui.draws);
     cv.text(score, ui::kScreenWidth * 0.5f, cy + 136.0f, 14.0f, p.text, gfx::kCenter, 0.8f);
 
+    // En reto/puzle diario: botón para copiar el resultado y compartirlo.
+    if (ui.daily || ui.puzzle) {
+        draw_button(cv, ui::result_share_rect(), i18n::t("share.title"), BtnKind::Pill, ui,
+                    ui.hover == ui::kHoverShare, ui::is_pressed(ui, ui::kHoverShare), false,
+                    Icon::Share, true, p);
+    }
+
     // Botones.
     draw_button(cv, ui::result_button_rect(0), i18n::t("result.rematch"), BtnKind::Primary, ui,
                 ui.hover == ui::kHoverRevancha, ui::is_pressed(ui, ui::kHoverRevancha), false,
@@ -973,6 +986,47 @@ void draw_result(Canvas& cv, const game::Session& game, const ui::UiState& ui, c
 
     cv.text(i18n::t("result.hint"), ui::kScreenWidth * 0.5f, cy + ch - 34.0f, 9.0f,
             ui::with_alpha(p.text_dim, 190), gfx::kCenter, 0.9f);
+}
+
+// --- Panel: COMPARTIR (texto del reto/puzle listo para pegar) ------------------------
+void draw_share(Canvas& cv, const ui::UiState& ui, const Palette& p) {
+    cv.quad(0.0f, 0.0f, static_cast<float>(ui::kScreenWidth),
+            static_cast<float>(ui::kScreenHeight), ui::with_alpha(p.bg_top, 185));
+    const SDL_Rect card{ui::kShareCardX, ui::kShareCardY, ui::kShareCardW, ui::kShareCardH};
+    const float cx = static_cast<float>(card.x);
+    const float cy = static_cast<float>(card.y);
+    const float cw = static_cast<float>(card.w);
+    const float ch = static_cast<float>(card.h);
+    const float mid = cx + cw * 0.5f;
+    cv.glow_round_rect(cx, cy, cw, ch, 28.0f, 18.0f, p.accent,
+                       static_cast<Uint8>(34 + 18 * wave(ui.anim_now, 2400.0f)));
+    cv.soft_shadow(cx, cy, cw, ch, 28.0f, 16.0f, 110);
+    cv.round_rect(cx, cy, cw, ch, 28.0f, ui::with_alpha(p.card, 252));
+    cv.round_rect_ring(cx, cy, cw, ch, 28.0f, 1.6f,
+                       ui::with_alpha(ui::mix(p.border, p.accent, 0.35f), 240));
+    draw_edge_sheen(cv, cx, cy, cw, 28.0f, ui, p.accent2, 0.0f);
+
+    cv.text_shadow(i18n::t("share.title"), mid, cy + 34.0f, 22.0f, p.accent, gfx::kCenter, 2.0f,
+                   2.5f, 80);
+    cv.text_gradient(i18n::t("share.title"), mid, cy + 34.0f, 22.0f,
+                     ui::lighten(p.accent, 0.15f), p.accent2, gfx::kCenter);
+
+    // Líneas del texto (las mismas que van al portapapeles, sin emojis: la
+    // fuente vectorial no los dibuja).
+    float y = cy + 96.0f;
+    for (const std::string& line : ui.share_lines) {
+        cv.text(line, mid, y, 13.0f, p.text, gfx::kCenter, 0.8f);
+        y += 30.0f;
+    }
+    cv.quad(cx + 40.0f, cy + 196.0f, cw - 80.0f, 1.0f, ui::with_alpha(p.border, 150));
+    cv.text(i18n::t(ui.share_copied ? "share.copied" : "share.manual"), mid, cy + 222.0f, 10.0f,
+            ui.share_copied ? p.accent2 : p.text_dim, gfx::kCenter, 1.2f);
+
+    draw_button(cv, ui::share_close_rect(), i18n::t("share.close"), BtnKind::Primary, ui,
+                ui.hover == ui::kHoverShareClose, ui::is_pressed(ui, ui::kHoverShareClose), false,
+                Icon::Back, true, p);
+    cv.text(i18n::t("share.hint"), mid, static_cast<float>(ui::kShareHintY), 9.0f,
+            ui::with_alpha(p.text_dim, 190), gfx::kCenter, 1.0f);
 }
 
 // --- Pantalla: ESTADÍSTICAS ----------------------------------------------------------------
@@ -1081,6 +1135,15 @@ void draw_stats(Canvas& cv, const ui::UiState& ui, const Palette& p) {
                                    std::string(i18n::t("stats.daily_days"));
         cv.text(streak, 504.0f, y, 9.5f, ui.daily_streak > 0 ? p.accent2 : p.text_dim,
                 gfx::kRight, 0.6f);
+        // Puzle de hoy: resuelto, pendiente o fallado (en el centro de la línea).
+        const char* pz = ui.puzzle_today_state == 1   ? "stats.puzzle_today"
+                         : ui.puzzle_today_state == 2 ? "stats.puzzle_failed"
+                                                      : "stats.puzzle_today_todo";
+        cv.text(i18n::t(pz), 280.0f, y, 9.5f,
+                ui.puzzle_today_state == 1 ? p.accent
+                : ui.puzzle_today_state == 2 ? ui::with_alpha(p.text_dim, 200)
+                                             : p.text_dim,
+                gfx::kCenter, 0.6f);
     }
 
     // Últimas partidas.
@@ -1357,6 +1420,7 @@ void render(SDL_Renderer* r, const game::Session& game, const ui::UiState& ui,
             break;
         case ui::Screen::Result:
             draw_result(cv, game, ui, p);
+            if (ui.share_open) draw_share(cv, ui, p);
             break;
         case ui::Screen::Stats:
             draw_background(cv, ui, p);

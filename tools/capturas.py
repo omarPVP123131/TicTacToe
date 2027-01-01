@@ -34,6 +34,8 @@ SHOTS = [
     ("online.png", ["online", "0"]),
     ("replay.png", ["replay", "0"]),
     ("help.png", ["help", "0"]),
+    ("puzzle.png", ["puzzle", "0"]),
+    ("share.png", ["share", "0"]),
     ("ventana_16x9.png", ["menu", "0", "--ventana", "1280", "720"]),
 ]
 

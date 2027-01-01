@@ -642,6 +642,30 @@ void icon(Canvas& cv, Icon id, float cx, float cy, float size, SDL_Color c, floa
             cv.circle(cx, cy, half * 0.26f, c);
             break;
         }
+        case Icon::Puzzle: {
+            // Bombilla: bulbo, casquillo y dos rayos.
+            cv.ring(cx, cy - half * 0.12f, half * 0.46f, lw, c);
+            const float base[4] = {-0.26f, 0.5f, 0.26f, 0.5f};
+            icon_line(cv, base, 2, cx, cy, half, lw, c);
+            const float base2[4] = {-0.16f, 0.72f, 0.16f, 0.72f};
+            icon_line(cv, base2, 2, cx, cy, half, lw, c);
+            const float ray1[4] = {-0.66f, -0.66f, -0.46f, -0.46f};
+            icon_line(cv, ray1, 2, cx, cy, half, lw, c);
+            const float ray2[4] = {0.66f, -0.66f, 0.46f, -0.46f};
+            icon_line(cv, ray2, 2, cx, cy, half, lw, c);
+            break;
+        }
+        case Icon::Share: {
+            // Tres nodos unidos: compartir.
+            cv.circle(cx - half * 0.58f, cy, half * 0.2f, c);
+            cv.circle(cx + half * 0.56f, cy - half * 0.5f, half * 0.2f, c);
+            cv.circle(cx + half * 0.56f, cy + half * 0.5f, half * 0.2f, c);
+            const float l1[4] = {-0.44f, -0.08f, 0.42f, -0.42f};
+            icon_line(cv, l1, 2, cx, cy, half, lw * 0.8f, c);
+            const float l2[4] = {-0.44f, 0.08f, 0.42f, 0.42f};
+            icon_line(cv, l2, 2, cx, cy, half, lw * 0.8f, c);
+            break;
+        }
     }
 }
 

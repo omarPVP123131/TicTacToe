@@ -17,6 +17,7 @@
 #include <string>
 
 #include "app.hpp"
+#include "ai/puzzle.hpp"
 #include "domain/board.hpp"
 #include "i18n/i18n.hpp"
 #include "game/session.hpp"
@@ -359,6 +360,86 @@ int main() {
         std::remove(cfg.c_str());
         i18n::set_language(i18n::Language::Spanish);
     }
+
+    // --- 14) Puzle diario y compartir resultado -------------------------------
+    app.go_menu(3600);
+    app.ui.hover = ui::kHoverPuzzle;
+    app.activate_hover(3700);
+    CHECK(app.ui.screen == ui::Screen::Playing && app.puzzle, "modo puzle diario");
+    CHECK(app.game.board().side() == 3 && app.game.board().win_length() == 3, "el puzle es 3x3");
+    CHECK(app.ui.preset_moves >= 4 && app.ui.preset_moves <= 6, "el puzle trae unas jugadas hechas");
+    CHECK(app.ui.preset_moves == static_cast<int>(app.game.history().size()),
+          "preset_moves cuenta las jugadas iniciales");
+    const int sol = app.puzzle_def.solution;
+    CHECK(sol >= 0 && app.game.board().is_free(sol), "la solución del puzle es una celda libre");
+
+    // ¿Con esta jugada la X gana al acto, o deja a la O sin defensa?
+    auto jugada_ganadora = [](const game::Session& s, int cell) {
+        game::Session c = s;
+        if (!c.play(cell)) return false;
+        if (c.state() == domain::State::XWins) return true;
+        if (c.state() != domain::State::InProgress) return false;
+        for (int d = 0; d < c.board().cell_count(); ++d) {
+            if (!c.board().is_free(d)) continue;
+            game::Session a = c;
+            (void)a.play(d);  // responde la O
+            if (a.state() == domain::State::OWins || a.state() == domain::State::Draw) return false;
+            if (a.state() != domain::State::XWins &&
+                !ai::has_forced_win(a.board(), domain::PLAYER_X, 1)) {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    // Se juega la solución: mate en 1 gana al acto; mate en 2 exige rematar
+    // después de la respuesta de la máquina.
+    int guard2 = 0;
+    while (guard2++ < 300) {
+        app.update(app.ui.anim_now + 64);
+        if (app.ui.screen != ui::Screen::Playing) break;
+        if (app.is_machine_turn()) continue;
+        int pick = -1;
+        if (app.game.history().size() == static_cast<std::size_t>(app.ui.preset_moves)) {
+            pick = sol;  // primera jugada: la solución del puzle
+        } else {
+            for (int i = 0; i < app.game.board().cell_count(); ++i) {
+                if (app.game.board().is_free(i) && jugada_ganadora(app.game, i)) {
+                    pick = i;
+                    break;
+                }
+            }
+        }
+        CHECK(pick >= 0, "hay jugada ganadora en el puzle");
+        if (pick >= 0) app.try_play_cell(pick, app.ui.anim_now + 64);
+    }
+    CHECK(app.game.is_over(), "el puzle terminó");
+    CHECK(app.ui.screen == ui::Screen::Result, "resultado del puzle");
+    CHECK(app.game.state() == domain::State::XWins, "el puzle se resuelve ganando");
+    const int puz_moves = static_cast<int>(app.game.history().size()) - app.ui.preset_moves;
+    CHECK(puz_moves >= 1 && puz_moves <= 3, "el puzle se resuelve en pocas jugadas");
+
+    // Compartir: botón en el resultado, texto con la fecha y panel que se cierra.
+    const SDL_Rect share_r = ui::result_share_rect();
+    CHECK(ui::hover_id_at(ui::Screen::Result, 3, share_r.x + 4, share_r.y + 4) == ui::kHoverShare,
+          "el botón compartir está en el resultado del puzle");
+    app.share_result(4000);
+    CHECK(app.ui.share_open, "el panel de compartir se abre");
+    CHECK(!app.ui.share_text.empty(), "hay texto para compartir");
+    CHECK(app.ui.share_text.find("TRES EN RAYA") != std::string::npos, "el texto menciona el juego");
+    CHECK(app.ui.share_text.find(app.ui.puzzle_date) != std::string::npos, "el texto lleva la fecha");
+    CHECK(app.ui.share_lines.size() == 3, "tres líneas visibles");
+    CHECK(app.ui.share_lines[2] == "X O X" || app.ui.share_lines[2].find('X') != std::string::npos,
+          "la secuencia de jugadas se muestra");
+    app.close_share();
+    CHECK(!app.ui.share_open, "el panel se cierra");
+
+    // El resultado del puzle queda marcado en el historial como puzle.
+    app.open_stats(4100);
+    CHECK(app.ui.puzzle_today_state == 1, "el puzle de hoy queda resuelto en estadísticas");
+    CHECK(app.ui.puzzle_today_done, "puzzle_today_done activo");
+    app.back_from_overlay(4200);
+    CHECK(app.ui.screen == ui::Screen::Result, "volver de estadísticas al resultado del puzle");
 
     app.shutdown();
     std::remove(hist_path.c_str());

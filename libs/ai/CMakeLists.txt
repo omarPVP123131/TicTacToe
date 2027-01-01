@@ -5,6 +5,7 @@
 # ============================================================================
 add_library(ai STATIC
     src/engine.cpp
+    src/puzzle.cpp
 )
 
 target_include_directories(ai PUBLIC

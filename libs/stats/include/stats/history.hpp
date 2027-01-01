@@ -6,11 +6,12 @@
 //  E/S de archivos: guarda el historial en un texto plano.
 //
 //  El formato de cada línea es determinista y tolerante hacia atrás:
-//    <fecha> <resultado> <nivel> <ficha_del_jugador> [d] [m=<lado>x<k>:<jugadas>]
+//    <fecha> <resultado> <nivel> <ficha_del_jugador> [d] [p] [m=<lado>x<k>:<jugadas>]
 //  Ejemplo: 2026-12-30 X I X d m=3x3:X0,O4,X8,O2,X6
-//  · «d» marca la partida como reto diario y «m=…» guarda las jugadas para la
-//    repetición. Los dos son opcionales: una línea con solo los cuatro
-//    primeros campos (formato antiguo) se carga igual, sin jugadas.
+//  · «d» marca la partida como reto diario, «p» como puzle diario y «m=…»
+//    guarda las jugadas para la repetición. Los tres son opcionales: una
+//    línea con solo los cuatro primeros campos (formato antiguo) se carga
+//    igual, sin jugadas.
 // ============================================================================
 #pragma once
 
@@ -47,6 +48,7 @@ struct GameResult {
     int k = 0;                       // K en línea (0 = desconocido)
     std::vector<MoveRecord> moves;   // jugadas en orden (para REPETICIÓN)
     bool daily = false;              // partida del reto diario
+    bool puzzle = false;             // partida del puzle diario
 };
 
 /// Agrupación de estadísticas para un nivel de dificultad.
@@ -77,6 +79,14 @@ public:
 
     /// ¿Se ha jugado ya el reto de hoy? (hay una entrada daily con esa fecha).
     [[nodiscard]] bool daily_played(const std::string& today) const;
+
+    /// ¿Se ha resuelto ya el puzle de hoy? (hay una entrada puzzle con esa
+    /// fecha y resultado de victoria: el puzle se resuelve ganando).
+    [[nodiscard]] bool puzzle_solved(const std::string& today) const;
+
+    /// ¿Se ha intentado ya el puzle de hoy? (hay una entrada puzzle con esa
+    /// fecha, se haya ganado o no).
+    [[nodiscard]] bool puzzle_played(const std::string& today) const;
 
     /// Guarda el historial en un texto plano. Devuelve false si no se puede.
     [[nodiscard]] bool save(const std::string& path) const;

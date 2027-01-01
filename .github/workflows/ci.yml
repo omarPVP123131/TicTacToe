@@ -67,10 +67,10 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build -j 4
 
-      - name: Prueba de humo sin pantalla (captura las 10 pantallas)
+      - name: Prueba de humo sin pantalla (captura las 12 pantallas)
         run: |
           export SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software SDL_AUDIODRIVER=dummy
-          for state in menu playing result stats settings online replay help paused spectator; do
+          for state in menu playing result stats settings online replay help paused spectator puzzle share; do
             ./build/apps/sdl/tresenraya_sdl --captura "captura_${state}.bmp" "$state"
             test -s "captura_${state}.bmp"
           done

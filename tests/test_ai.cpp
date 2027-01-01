@@ -2,6 +2,7 @@
 //  Pruebas de IA: niveles, invencibilidad, determinismo.
 // ============================================================================
 #include "ai/engine.hpp"
+#include "ai/puzzle.hpp"
 #include "domain/board.hpp"
 
 #include <cstdint>
@@ -159,6 +160,100 @@ int main() {
         domain::Board c2(4, 4);
         (void)c2.play(5, domain::PLAYER_X);
         CHECK(a.choose(c1, domain::PLAYER_O) == b.choose(c2, domain::PLAYER_O));
+    }
+
+    {
+        // Puzle diario: determinista, con victoria forzada y solución válida.
+        std::string first_board;
+        int first_solution = -2;
+        int distinct = 0;
+        std::string previous_board;
+        for (std::uint64_t seed = 1; seed <= 60; ++seed) {
+            const ai::Puzzle p = ai::daily_puzzle(seed);
+            CHECK(p.turn == domain::PLAYER_X);
+            CHECK(p.moves.size() >= 4);
+            CHECK(p.moves.size() % 2 == 0);
+            CHECK(p.board.cell_count() == 9);
+            CHECK(p.board.state() == domain::State::InProgress);
+            // Las jugadas reconstruyen la posición y nadie ha ganado antes.
+            domain::Board rebuilt;
+            bool clean = true;
+            for (std::size_t i = 0; i < p.moves.size(); ++i) {
+                const ai::PuzzleMove& m = p.moves[i];
+                const domain::Player expected = (i % 2 == 0) ? domain::PLAYER_X : domain::PLAYER_O;
+                if (m.player != expected) clean = false;
+                if (!rebuilt.play(m.cell, m.player)) clean = false;
+                if (rebuilt.state() != domain::State::InProgress) clean = false;
+            }
+            CHECK(clean);
+            CHECK(rebuilt == p.board);
+            // La solución es una celda libre y gana (depth 1) o fuerza la
+            // victoria (depth 2): el rival no se salva con ninguna respuesta.
+            CHECK(p.solution >= 0 && p.solution < 9);
+            CHECK(p.board.is_free(p.solution));
+            CHECK(p.depth == 1 || p.depth == 2);
+            domain::Board after = p.board;
+            CHECK(after.play(p.solution, domain::PLAYER_X));
+            if (p.depth == 1) {
+                CHECK(after.state() == domain::State::XWins);
+            } else {
+                CHECK(after.state() == domain::State::InProgress);
+                bool every_reply_loses = true;
+                for (int d = 0; d < 9; ++d) {
+                    if (!after.is_free(d)) continue;
+                    domain::Board reply = after;
+                    CHECK(reply.play(d, domain::PLAYER_O));
+                    if (reply.state() == domain::State::OWins) every_reply_loses = false;
+                    bool x_wins_next = false;
+                    for (int c = 0; c < 9; ++c) {
+                        if (!reply.is_free(c)) continue;
+                        domain::Board next = reply;
+                        if (next.play(c, domain::PLAYER_X) && next.state() == domain::State::XWins) {
+                            x_wins_next = true;
+                        }
+                    }
+                    if (!x_wins_next) every_reply_loses = false;
+                }
+                CHECK(every_reply_loses);
+            }
+            // Determinismo: la misma semilla da el mismo puzle.
+            const ai::Puzzle again = ai::daily_puzzle(seed);
+            CHECK(again.board == p.board);
+            CHECK(again.solution == p.solution);
+            CHECK(again.moves.size() == p.moves.size());
+            // Los puzles no son todos el mismo.
+            const std::string text = p.board.to_text();
+            if (!previous_board.empty() && text != previous_board) ++distinct;
+            previous_board = text;
+            if (seed == 1) {
+                first_board = text;
+                first_solution = p.solution;
+            }
+        }
+        CHECK(distinct > 10);
+        CHECK(!first_board.empty());
+        CHECK(first_solution >= 0);
+        // has_forced_win: tablero vacío no, con mate en 1 sí, con mate en 2 sí.
+        domain::Board empty;
+        CHECK(!ai::has_forced_win(empty, domain::PLAYER_X, 1));
+        CHECK(!ai::has_forced_win(empty, domain::PLAYER_X, 2));
+        domain::Board mate1;
+        (void)mate1.play(0, domain::PLAYER_X);
+        (void)mate1.play(3, domain::PLAYER_O);
+        (void)mate1.play(1, domain::PLAYER_X);
+        (void)mate1.play(4, domain::PLAYER_O);
+        CHECK(ai::has_forced_win(mate1, domain::PLAYER_X, 1));
+        // En esa posición la O también gana al acto (3,4,5): el turno importa.
+        CHECK(ai::has_forced_win(mate1, domain::PLAYER_O, 1));
+        // Mate en 2: X: 0,1 · O: 2,3. X juega al centro (4) y amenaza 7 y 8
+        // a la vez: la O solo puede tapar una.
+        const domain::Board mate2 = domain::Board::from_text("XXOO.....");
+        CHECK(mate2.state() == domain::State::InProgress);
+        CHECK(!ai::has_forced_win(mate2, domain::PLAYER_X, 1));
+        CHECK(ai::has_forced_win(mate2, domain::PLAYER_X, 2));
+        domain::Board m2 = mate2;
+        (void)m2.play(4, domain::PLAYER_X);
+        CHECK(m2.state() == domain::State::InProgress);
     }
 
     std::printf("==== IA: %d checks, %d fallos ====\n", checks, failures);

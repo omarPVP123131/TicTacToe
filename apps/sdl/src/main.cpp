@@ -229,6 +229,8 @@ void prepare_capture(app::App& app, const std::string& state, std::uint32_t now)
         app.ui.recent_index = {0, 1, 2, 3};
         app.ui.daily_today_done = true;
         app.ui.daily_streak = 4;
+        app.ui.puzzle_today_state = 1;
+        app.ui.puzzle_today_done = true;
         app.ui.screen = ui::Screen::Stats;
     } else if (state == "replay") {
         // Partida de ejemplo con jugadas guardadas: se entra en la repetición
@@ -274,6 +276,38 @@ void prepare_capture(app::App& app, const std::string& state, std::uint32_t now)
         app.ui.can_undo = false;
         app.ui.spectator = true;
         app.ui.screen = ui::Screen::Playing;
+    } else if (state == "puzzle") {
+        // Puzle diario de ejemplo con semilla fijo (la captura no depende del
+        // día): posición con victoria forzada y la X al mover.
+        app.puzzle_def = ai::daily_puzzle(20261230ULL);
+        app.game = game::Session(domain::PLAYER_X, 3, 3);
+        app.puzzle_moves.clear();
+        for (const ai::PuzzleMove& m : app.puzzle_def.moves) {
+            if (app.game.play(m.cell)) {
+                app.puzzle_moves.push_back(
+                    game::Move{m.player, static_cast<std::uint8_t>(m.cell)});
+            }
+        }
+        app.ui.preset_moves = static_cast<int>(app.game.history().size());
+        app.ui.puzzle = true;
+        app.ui.puzzle_date = "2026-12-30";
+        app.ui.last_move_cell = app.game.history().back().cell;
+        app.ui.last_move_player = static_cast<int>(app.game.history().back().player);
+        app.ui.last_move_time = now - 1000;
+        app.ui.screen = ui::Screen::Playing;
+    } else if (state == "share") {
+        // Resultado de un reto diario con el panel de compartir abierto.
+        fill_winning_game(app.game);
+        app.ui.daily = true;
+        app.ui.daily_date = "2026-12-30";
+        app.ui.score_x = 1;
+        app.ui.win_time = static_cast<int>(now) - 260;
+        app.ui.last_move_cell = app.game.history().back().cell;
+        app.ui.last_move_player = static_cast<int>(app.game.history().back().player);
+        app.ui.last_move_time = now - 1000;
+        app.ui.screen = ui::Screen::Result;
+        app.share_result(now);
+        app.ui.screen_time = now - 1000;
     } else if (state == "online") {
         // Partida online de ejemplo: soy la O y la X del rival ya abrió.
         fill_partial_game(app.game, 2);
@@ -300,7 +334,7 @@ void print_usage() {
     std::printf(
         "Tres en Raya — frontend SDL2\n"
         "uso: tresenraya_sdl [opciones]\n"
-        "  --captura|--capture <archivo> [menu|playing|result|stats|settings|online|replay|help|paused|spectator] [tema]\n"
+        "  --captura|--capture <archivo> [menu|playing|result|stats|settings|online|replay|help|paused|spectator|puzzle|share] [tema]\n"
         "  --gif <prefijo>        genera frames BMP de una jugada animada\n"
         "  --tema|--theme 0|1|2   oscuro (0), claro (1), retro (2)\n"
         "  --idioma|--language es|en   idioma de la interfaz\n"

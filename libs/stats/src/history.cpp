@@ -111,6 +111,7 @@ bool History::save(const std::string& path) const {
         // espacio y la línea no se podía volver a leer.
         out << (e.winner == domain::EMPTY ? '-' : e.winner);
         if (e.daily) out << " d";
+        if (e.puzzle) out << " p";
         if (!e.moves.empty() && e.side >= 3) {
             out << " m=" << e.side << 'x' << e.k << ':';
             for (std::size_t i = 0; i < e.moves.size(); ++i) {
@@ -145,6 +146,20 @@ int History::daily_streak(const std::string& today) const {
 bool History::daily_played(const std::string& today) const {
     for (const GameResult& e : entries_) {
         if (e.daily && e.date == today) return true;
+    }
+    return false;
+}
+
+bool History::puzzle_solved(const std::string& today) const {
+    for (const GameResult& e : entries_) {
+        if (e.puzzle && e.date == today && e.result == Result::XWins) return true;
+    }
+    return false;
+}
+
+bool History::puzzle_played(const std::string& today) const {
+    for (const GameResult& e : entries_) {
+        if (e.puzzle && e.date == today) return true;
     }
     return false;
 }
@@ -187,6 +202,10 @@ bool History::load(const std::string& path) {
         while (iss >> extra) {
             if (extra == "d") {
                 e.daily = true;
+                continue;
+            }
+            if (extra == "p") {
+                e.puzzle = true;
                 continue;
             }
             if (extra.rfind("m=", 0) != 0) continue;

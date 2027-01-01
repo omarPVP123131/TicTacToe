@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "ai/engine.hpp"
+#include "ai/puzzle.hpp"
 #include "game/session.hpp"
 #include "i18n/i18n.hpp"
 #include "net/lan.hpp"
@@ -37,6 +38,9 @@ struct App {
     bool vs_ai = true;          // true = contra la máquina (el humano es la X)
     bool spectator = false;     // IA vs IA: las dos fichas las mueve la máquina
     bool daily = false;         // partida del reto diario
+    bool puzzle = false;        // puzle diario: posición fija, hay que ganar
+    ai::Puzzle puzzle_def;      // definición del puzle del día
+    std::vector<game::Move> puzzle_moves;  // jugadas que llevan a la posición
     bool quit = false;
     bool use_config_file = true;  // lee/guarda configuracion.txt
     bool think_pending = false;   // la máquina "piensa" (pausa de UX)
@@ -86,6 +90,9 @@ struct App {
     void toggle_language();       // español ↔ inglés en caliente
     void toggle_pause(std::uint32_t now);
     void open_help(std::uint32_t now);
+    void start_puzzle(std::uint32_t now);
+    void share_result(std::uint32_t now);
+    void close_share();
     void haptic(int ms);          // vibración en móvil (no-op en escritorio)
     void set_hover(int id);
 

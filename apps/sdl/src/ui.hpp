@@ -194,6 +194,9 @@ inline constexpr int kHoverTwoPlayers = -102;
 inline constexpr int kHoverOnline = -103;
 inline constexpr int kHoverDaily = -104;       // reto diario
 inline constexpr int kHoverSpectator = -105;   // IA vs IA (espectador)
+inline constexpr int kHoverPuzzle = -108;      // puzle diario
+inline constexpr int kHoverShare = -133;       // botón «compartir» del resultado
+inline constexpr int kHoverShareClose = -134;  // cerrar el panel de compartir
 inline constexpr int kHoverSound = -110;
 inline constexpr int kHoverGear = -111;
 inline constexpr int kHoverLanguage = -114;   // botón de idioma (ES/EN)
@@ -254,6 +257,18 @@ struct UiState {
     std::string daily_date;      // fecha del reto ("2026-12-30")
     bool daily_today_done = false;  // ¿se ha jugado ya el reto de hoy?
     int daily_streak = 0;        // racha de retos diarios ganados
+
+    bool puzzle = false;         // puzle diario: posición fija, hay que ganar
+    std::string puzzle_date;     // fecha del puzle ("2026-12-30")
+    bool puzzle_today_done = false;  // ¿está resuelto el puzle de hoy?
+    int puzzle_today_state = 0;  // 0 sin intentar · 1 resuelto · 2 fallado
+    int preset_moves = 0;        // jugadas que ya trae la posición del puzle
+
+    // --- Compartir resultado (reto/puzle diario) ---
+    bool share_open = false;     // panel de compartir abierto
+    bool share_copied = false;   // ¿se pudo copiar al portapapeles?
+    std::string share_text;      // texto con emojis para pegar
+    std::vector<std::string> share_lines;  // líneas ASCII que se dibujan
 
     bool online = false;         // sesión online activa
     bool online_ready = false;   // ambos peers listos
@@ -366,9 +381,9 @@ inline constexpr int kMenuLogoSize = 60;
 inline constexpr int kMenuTitleY = 106;
 inline constexpr int kMenuSubtitleY = 164;
 
-// 5 modos: 1 jugador, 2 jugadores, online, reto diario e IA vs IA.
-inline constexpr int kMenuModes = 5;
-inline SDL_Rect menu_mode_rect(int i) { return {40, 176 + i * 56, 480, 50}; }
+// 6 modos: 1 jugador, 2 jugadores, online, reto diario, IA vs IA y puzle.
+inline constexpr int kMenuModes = 6;
+inline SDL_Rect menu_mode_rect(int i) { return {40, 172 + i * 46, 480, 42}; }
 
 inline constexpr int kMenuCardY = 460;
 inline constexpr int kMenuCardH = 156;
@@ -385,6 +400,15 @@ inline SDL_Rect menu_quick_pill(int row, int col) {
 }
 inline int menu_quick_row_y(int row) { return kMenuQuickRowY0 + row * kMenuQuickRowH; }
 
+inline SDL_Rect menu_quick_theme_pill(int col) {
+    // La fila de tema tiene 4 opciones (oscuro, claro, retro y alto contraste).
+    const int w = 68;
+    const int gap = 8;
+    const int right = 504;
+    const int x = right - (4 * w + 3 * gap) + col * (w + gap);
+    return {x, kMenuQuickRowY0 + kMenuQuickRowH, w, 34};
+}
+
 inline SDL_Rect menu_quick_board_pill(int col) {
     // La fila de tablero tiene 4 preajustes (3x3·K3, 4x4·K4, 5x5·K4, 5x5·K5).
     const int w = 70;
@@ -400,15 +424,6 @@ inline SDL_Rect menu_bottom_rect(int i) { return {i == 0 ? 40 : 286, 626, 234, 5
 inline SDL_Rect playing_icon_rect(int i) { return {424 + i * 52, 24, 44, 44}; }
 inline SDL_Rect playing_pause_rect() { return {320, 24, 44, 44}; }
 inline SDL_Rect language_icon_rect() { return {372, 24, 44, 44}; }
-inline SDL_Rect menu_quick_theme_pill(int col) {
-    // La fila de tema tiene 4 opciones (oscuro, claro, retro y alto contraste).
-    const int w = 68;
-    const int gap = 8;
-    const int right = 504;
-    const int x = right - (4 * w + 3 * gap) + col * (w + gap);
-    return {x, kMenuQuickRowY0 + kMenuQuickRowH, w, 34};
-}
-
 inline constexpr int kPlayingTitleX = 40;
 inline constexpr int kPlayingTitleY = 34;
 inline constexpr int kPlayingChipsY = 104;
@@ -430,6 +445,21 @@ inline SDL_Rect result_button_rect(int i) {
     if (i == 0) return {60, kResultCardY + 188, 440, 54};    // REVANCHA
     if (i == 1) return {60, kResultCardY + 256, 216, 48};    // MENÚ
     return {284, kResultCardY + 256, 216, 48};               // ESTADÍSTICAS
+}
+
+// Botón «compartir» del resultado (solo en reto/puzle diario).
+inline SDL_Rect result_share_rect() { return {180, kResultCardY + 152, 200, 30}; }
+
+// --- Panel de COMPARTIR (texto listo para pegar) -----------------------------------
+inline constexpr int kShareCardX = 60;
+inline constexpr int kShareCardY = 190;
+inline constexpr int kShareCardW = 440;
+inline constexpr int kShareCardH = 400;
+inline SDL_Rect share_close_rect() { return {160, 610, 240, 52}; }
+inline constexpr int kShareHintY = 690;
+inline bool share_close_at(int x, int y) {
+    const SDL_Rect r = share_close_rect();
+    return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 }
 
 // --- Geometría de ESTADÍSTICAS ----------------------------------------------------
@@ -537,6 +567,8 @@ inline int hover_id_at(Screen screen, int n, int x, int y) {
                     return i == 0 ? kHoverRevancha : (i == 1 ? kHoverMenuResult : kHoverStatsResult);
                 }
             }
+            // Botón «compartir» (solo se dibuja en reto/puzle diario).
+            if (in(result_share_rect())) return kHoverShare;
             return kHoverNone;
         }
         case Screen::Stats: {

@@ -180,6 +180,9 @@ void App::refresh_stats() {
     const std::string today = today_date();
     ui.daily_today_done = history.daily_played(today);
     ui.daily_streak = history.daily_streak(today);
+    ui.puzzle_today_done = history.puzzle_solved(today);
+    ui.puzzle_today_state =
+        ui.puzzle_today_done ? 1 : (history.puzzle_played(today) ? 2 : 0);
 
     ui.recent.clear();
     ui.recent_index.clear();
@@ -273,9 +276,12 @@ void App::start_game(int mode, std::uint32_t now) {
     ui.machine_thinking = false;
     ui.nodes_searched = 0;
     ui.hover = ui::kHoverNone;
-    vs_ai = (mode == 0 || mode == 3 || mode == 4);
+    vs_ai = (mode == 0 || mode == 3 || mode == 4 || mode == 5);
     spectator = (mode == 4);
     daily = (mode == 3);
+    puzzle = (mode == 5);
+    ui.share_open = false;
+    ui.preset_moves = 0;
     game = game::Session(domain::PLAYER_X, ui.settings.side, ui.settings.k);
     engine.set_level(level_from_index(ui.level_index));
     engine.reset_nodes();
@@ -287,10 +293,29 @@ void App::start_game(int mode, std::uint32_t now) {
         engine.set_level(ai::Level::Normal);
         engine.set_seed(daily_seed_for(today_date()));
     }
+    if (mode == 5) {
+        // Puzle diario: posición fija con victoria forzada en 1-2 jugadas,
+        // derivada de la fecha (igual para todo el mundo). Se juega contra la
+        // IA Normal y se reconstruye aplicando las jugadas que la generaron.
+        const std::string today = today_date();
+        puzzle_def = ai::daily_puzzle(daily_seed_for(today));
+        game = game::Session(domain::PLAYER_X, 3, 3);
+        puzzle_moves.clear();
+        for (const ai::PuzzleMove& m : puzzle_def.moves) {
+            if (game.play(m.cell)) {
+                puzzle_moves.push_back(game::Move{m.player, static_cast<std::uint8_t>(m.cell)});
+            }
+        }
+        ui.preset_moves = static_cast<int>(game.history().size());
+        engine.set_level(ai::Level::Normal);
+        engine.set_seed(daily_seed_for(today));
+    }
     ui.paused = false;
     ui.spectator = spectator;
     ui.daily = daily;
     ui.daily_date = daily ? today_date() : std::string();
+    ui.puzzle = puzzle;
+    ui.puzzle_date = puzzle ? today_date() : std::string();
 
     if (mode == 2) {
 #ifdef __EMSCRIPTEN__
@@ -341,6 +366,24 @@ void App::new_round(std::uint32_t now) {
         }
         return;
     }
+    if (puzzle) {
+        // El puzle se repite igual: misma posición y misma IA.
+        game = game::Session(domain::PLAYER_X, 3, 3);
+        for (const ai::PuzzleMove& m : puzzle_def.moves) (void)game.play(m.cell);
+        ui.win_time = -1;
+        ui.last_move_cell = -1;
+        ui.last_move_player = ' ';
+        think_pending = false;
+        ui.paused = false;
+        ui.machine_thinking = false;
+        ui.nodes_searched = 0;
+        ui.hover = ui::kHoverNone;
+        ui.share_open = false;
+        ui.screen = ui::Screen::Playing;
+        ui.screen_time = now;
+        sfx.play(sound::click());
+        return;
+    }
     game = game::Session(domain::PLAYER_X, ui.settings.side, ui.settings.k);
     ui.win_time = -1;
     ui.last_move_cell = -1;
@@ -350,6 +393,7 @@ void App::new_round(std::uint32_t now) {
     ui.machine_thinking = false;
     ui.nodes_searched = 0;
     ui.hover = ui::kHoverNone;
+    ui.share_open = false;
     ui.screen = ui::Screen::Playing;
     ui.screen_time = now;
     sfx.play(sound::click());
@@ -584,6 +628,68 @@ void App::toggle_pause(std::uint32_t now) {
     sfx.play(sound::click());
 }
 
+void App::start_puzzle(std::uint32_t now) {
+    start_game(5, now);
+}
+
+void App::close_share() {
+    ui.share_open = false;
+    ui.hover = ui::kHoverNone;
+    sfx.play(sound::click());
+}
+
+void App::share_result(std::uint32_t now) {
+    (void)now;
+    if (ui.screen != ui::Screen::Result) return;
+    if (!ui.daily && !ui.puzzle) return;
+    const domain::State st = game.state();
+    const int moves = std::max(0, static_cast<int>(game.history().size()) - ui.preset_moves);
+    const std::string date = ui.puzzle ? ui.puzzle_date : ui.daily_date;
+    const char* kind = ui.puzzle ? i18n::t("share.puzzle") : i18n::t("share.daily");
+    const char* res = st == domain::State::XWins   ? i18n::t("share.win")
+                      : st == domain::State::OWins ? i18n::t("share.loss")
+                                                   : i18n::t("share.draw");
+    const char* lvl = engine.level() == ai::Level::Easy   ? i18n::t("level.easy")
+                      : engine.level() == ai::Level::Normal ? i18n::t("level.normal")
+                                                            : i18n::t("level.invincible");
+    const std::string line1 = std::string("TRES EN RAYA · ") + kind + date;
+    const std::string line2 = std::string(res) + std::to_string(moves) + i18n::t("share.moves") +
+                              i18n::t("share.level") + lvl;
+    // Secuencia de jugadas: X = 🟥, O = 🟦 (solo las del jugador: el puzle
+    // ya trae unas cuantas hechas).
+    std::string seq_plain;
+    std::string seq_emoji;
+    const auto& hist = game.history();
+    for (std::size_t i = static_cast<std::size_t>(ui.preset_moves); i < hist.size(); ++i) {
+        if (!seq_plain.empty()) seq_plain += " ";
+        seq_plain += hist[i].player;
+        seq_emoji += (hist[i].player == domain::PLAYER_X) ? "\xF0\x9F\x9F\xA5" : "\xF0\x9F\x9F\xA6";
+    }
+    ui.share_lines = {line1, line2, seq_plain};
+    ui.share_text = line1 + "\n" + line2 + "\n" + seq_emoji;
+    ui.share_open = true;
+    ui.share_copied = false;
+#ifdef __EMSCRIPTEN__
+    // En el navegador el portapapeles es asíncrono y puede pedir permiso: se
+    // intenta y, si no se puede, el texto se ve en el panel para copiarlo.
+    EM_ASM(
+        {
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(UTF8ToString($0)).then(
+                        function () { window.TTT_clipboard_ok = 1; },
+                        function () { window.TTT_clipboard_ok = 0; });
+                }
+            } catch (e) { /* sin portapapeles: se ignora */ }
+        },
+        ui.share_text.c_str());
+    ui.share_copied = true;
+#else
+    ui.share_copied = SDL_SetClipboardText(ui.share_text.c_str()) == 0;
+#endif
+    sfx.play(sound::click());
+}
+
 void App::open_help(std::uint32_t now) {
     ui.previous = ui.screen;
     ui.paused = false;
@@ -727,6 +833,7 @@ void App::on_round_over(std::uint32_t now) {
         r.side = game.board().side();
         r.k = game.board().win_length();
         r.daily = daily;
+        r.puzzle = puzzle;
         for (const game::Move& m : game.history()) {
             r.moves.push_back(stats::MoveRecord{m.player, m.cell});
         }
@@ -758,7 +865,7 @@ int App::hover_focus_next(int delta) {
     switch (ui.screen) {
         case ui::Screen::Menu:
             ids = {ui::kHoverVsAi, ui::kHoverTwoPlayers, ui::kHoverOnline, ui::kHoverDaily,
-                   ui::kHoverSpectator};
+                   ui::kHoverSpectator, ui::kHoverPuzzle};
             for (int c = 0; c < 3; ++c) ids.push_back(ui::kHoverQuickLevel - c);
             for (int c = 0; c < 4; ++c) ids.push_back(ui::kHoverQuickTheme - c);
             for (int c = 0; c < 4; ++c) ids.push_back(ui::kHoverQuickBoard - c);
@@ -769,7 +876,12 @@ int App::hover_focus_next(int delta) {
             ids.push_back(ui::kHoverStats);
             break;
         case ui::Screen::Result:
-            ids = {ui::kHoverRevancha, ui::kHoverMenuResult, ui::kHoverStatsResult};
+            if (ui.share_open) {
+                ids = {ui::kHoverShareClose};
+            } else {
+                ids = {ui::kHoverRevancha, ui::kHoverMenuResult, ui::kHoverStatsResult};
+                if (ui.daily || ui.puzzle) ids.push_back(ui::kHoverShare);
+            }
             break;
         case ui::Screen::Stats: {
             // Las filas de últimas partidas que tienen jugadas guardadas
@@ -829,6 +941,7 @@ void App::activate_hover(std::uint32_t now) {
             else if (h == ui::kHoverOnline) start_game(2, now);
             else if (h == ui::kHoverDaily) start_game(3, now);
             else if (h == ui::kHoverSpectator) start_game(4, now);
+            else if (h == ui::kHoverPuzzle) start_puzzle(now);
             else if (h == ui::kHoverSound) toggle_sound();
             else if (h == ui::kHoverLanguage) toggle_language();
             else if (h == ui::kHoverHelp) open_help(now);
@@ -862,9 +975,14 @@ void App::activate_hover(std::uint32_t now) {
         }
 
         case ui::Screen::Result:
+            if (ui.share_open) {
+                if (h == ui::kHoverShareClose) close_share();
+                break;
+            }
             if (h == ui::kHoverRevancha) new_round(now);
             else if (h == ui::kHoverMenuResult) go_menu(now);
             else if (h == ui::kHoverStatsResult) open_stats(now);
+            else if (h == ui::kHoverShare) share_result(now);
             break;
 
         case ui::Screen::Stats:
@@ -909,6 +1027,13 @@ void App::activate_hover(std::uint32_t now) {
 void App::handle_event(const SDL_Event& ev) {
     const Uint32 now = SDL_GetTicks();
     const int side = game.board().side();
+    // Con el panel de compartir abierto, el ratón solo puede pulsar «cerrar».
+    const auto hover_at = [this, side](int x, int y) {
+        if (ui.share_open) {
+            return ui::share_close_at(x, y) ? ui::kHoverShareClose : ui::kHoverNone;
+        }
+        return ui::hover_id_at(ui.screen, side, x, y);
+    };
 
     switch (ev.type) {
         case SDL_QUIT:
@@ -916,12 +1041,12 @@ void App::handle_event(const SDL_Event& ev) {
             break;
 
         case SDL_MOUSEMOTION:
-            ui.hover = ui::hover_id_at(ui.screen, side, ev.motion.x, ev.motion.y);
+            ui.hover = hover_at(ev.motion.x, ev.motion.y);
             break;
 
         case SDL_MOUSEBUTTONDOWN:
             if (ev.button.button == SDL_BUTTON_LEFT) {
-                ui.hover = ui::hover_id_at(ui.screen, side, ev.button.x, ev.button.y);
+                ui.hover = hover_at(ev.button.x, ev.button.y);
                 ui.press_id = ui.hover;
                 ui.press_time = now;
             }
@@ -929,7 +1054,7 @@ void App::handle_event(const SDL_Event& ev) {
 
         case SDL_MOUSEBUTTONUP:
             if (ev.button.button == SDL_BUTTON_LEFT) {
-                const int id = ui::hover_id_at(ui.screen, side, ev.button.x, ev.button.y);
+                const int id = hover_at(ev.button.x, ev.button.y);
                 // Se activa al soltar SOBRE el mismo botón (feedback de pulsación).
                 const bool same = (id == ui.press_id && id != ui::kHoverNone);
                 ui.press_id = ui::kHoverNone;
@@ -967,6 +1092,10 @@ void App::handle_key(SDL_Keycode key, std::uint32_t now) {
                 break;
             case ui::Screen::Replay:
                 replay_exit(now);
+                break;
+            case ui::Screen::Result:
+                if (ui.share_open) close_share();
+                else go_menu(now);
                 break;
             default:
                 go_menu(now);
@@ -1046,6 +1175,9 @@ void App::handle_key(SDL_Keycode key, std::uint32_t now) {
             new_round(now);  // revancha
         } else if (key == SDLK_v) {
             open_replay_from_game(now);  // repetir la partida recién jugada
+        } else if (key == SDLK_c && (ui.daily || ui.puzzle)) {
+            if (ui.share_open) close_share();
+            else share_result(now);  // texto del reto para compartir
         }
     } else if (ui.screen == ui::Screen::Menu) {
         if (key == SDLK_t) {  // rota el tema
@@ -1056,6 +1188,8 @@ void App::handle_key(SDL_Keycode key, std::uint32_t now) {
             start_game(3, now);  // reto diario
         } else if (key == SDLK_a) {
             start_game(4, now);  // IA vs IA (espectador)
+        } else if (key == SDLK_p) {
+            start_puzzle(now);  // puzle diario
         } else if (key == SDLK_h || key == SDLK_F1) {
             open_help(now);  // cómo jugar
         }
