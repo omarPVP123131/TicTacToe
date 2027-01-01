@@ -292,9 +292,10 @@ void prepare_capture(app::App& app, const std::string& state, std::uint32_t now)
         for (int i = 0; i < 5; ++i) (void)app.attract_game.play(demo_moves[i]);
         app.ui.attract = true;
         app.ui.screen = ui::Screen::Menu;
-    } else if (state == "puzzle") {
+    } else if (state == "puzzle" || state == "pista") {
         // Puzle diario de ejemplo con semilla fijo (la captura no depende del
-        // día): posición con victoria forzada y la X al mover.
+        // día): posición con victoria forzada y la X al mover. Con «pista»
+        // se ve además el aro que marca la casilla de la solución.
         app.puzzle_def = ai::daily_puzzle(20261230ULL);
         app.game = game::Session(domain::PLAYER_X, 3, 3);
         app.puzzle_moves.clear();
@@ -310,6 +311,10 @@ void prepare_capture(app::App& app, const std::string& state, std::uint32_t now)
         app.ui.last_move_cell = app.game.history().back().cell;
         app.ui.last_move_player = static_cast<int>(app.game.history().back().player);
         app.ui.last_move_time = now - 1000;
+        if (state == "pista") {
+            app.ui.hint_cell = app.puzzle_def.solution;
+            app.ui.hint_time = now - 1000;
+        }
         app.ui.screen = ui::Screen::Playing;
     } else if (state == "share") {
         // Resultado de un reto diario con el panel de compartir abierto.
@@ -350,7 +355,7 @@ void print_usage() {
     std::printf(
         "Tres en Raya — frontend SDL2\n"
         "uso: tresenraya_sdl [opciones]\n"
-        "  --captura|--capture <archivo> [menu|playing|result|stats|settings|online|replay|help|paused|spectator|puzzle|share|attract] [tema]\n"
+        "  --captura|--capture <archivo> [menu|playing|result|stats|settings|online|replay|help|paused|spectator|puzzle|pista|share|attract] [tema]\n"
         "  --gif <prefijo>        genera frames BMP de una jugada animada\n"
         "  --tema|--theme 0|1|2   oscuro (0), claro (1), retro (2)\n"
         "  --idioma|--language es|en   idioma de la interfaz\n"

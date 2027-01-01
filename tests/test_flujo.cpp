@@ -508,6 +508,40 @@ int main() {
     app.back_from_overlay(24000);
     CHECK(app.ui.screen == ui::Screen::Menu, "volver de estadísticas al menú");
 
+    // --- 17) Pista del puzle y puzle libre -------------------------------------
+    app.go_menu(24100);
+    SDL_Event key_o = esc2;
+    key_o.key.keysym.sym = SDLK_o;
+    app.handle_event(key_o);
+    CHECK(app.ui.screen == ui::Screen::Playing && app.puzzle, "la tecla O abre un puzle");
+    CHECK(app.puzzle_free && app.ui.puzzle_free, "el puzle de la tecla O es libre");
+    CHECK(app.ui.puzzle_date.empty(), "el puzle libre no lleva fecha");
+    CHECK(app.ui.preset_moves >= 4 && app.ui.preset_moves <= 6,
+          "el puzle libre trae jugadas hechas");
+    const int sol_free = app.puzzle_def.solution;
+    CHECK(sol_free >= 0 && app.game.board().is_free(sol_free),
+          "el puzle libre tiene una casilla de solución libre");
+    // Pista: el botón de la barra superior marca la casilla de la solución.
+    CHECK(ui::hover_id_at(ui::Screen::Playing, 3, ui::playing_hint_rect().x + 4,
+                          ui::playing_hint_rect().y + 4) == ui::kHoverHint,
+          "el botón de pista está en la barra superior");
+    app.ui.hover = ui::kHoverHint;
+    app.activate_hover(24200);
+    CHECK(app.ui.hint_cell == sol_free, "la pista marca la casilla de la solución");
+    SDL_Event key_h = esc2;
+    key_h.key.keysym.sym = SDLK_h;
+    app.handle_event(key_h);
+    CHECK(app.ui.hint_cell == sol_free, "la tecla H también pide la pista en el puzle");
+    CHECK(app.try_play_cell(sol_free, 24300), "se juega la casilla de la pista");
+    CHECK(app.ui.hint_cell == -1, "la pista caduca al mover");
+    // El puzle libre no es el de hoy: no deja rastro en las estadísticas.
+    app.go_menu(24400);
+    app.open_stats(24500);
+    CHECK(app.history.entries().empty(), "el puzle libre a medias no se registra");
+    CHECK(app.ui.puzzle_today_state == 0, "el puzle libre no marca el puzle de hoy");
+    app.back_from_overlay(24600);
+    CHECK(app.ui.screen == ui::Screen::Menu, "volver de estadísticas al menú");
+
     app.shutdown();
     std::remove(hist_path.c_str());
     std::printf("==== FLUJO UI: %d comprobaciones, %d fallos ====\n", g_checks, g_fails);

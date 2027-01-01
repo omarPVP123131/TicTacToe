@@ -215,6 +215,7 @@ inline constexpr int kHoverSettingsBack = -141;
 inline constexpr int kHoverHelpBack = -142;
 inline constexpr int kHoverSettingsReset = -143;  // «por defecto» en CONFIGURACIÓN
 inline constexpr int kHoverStatsClear = -144;    // «borrar historial» en ESTADÍSTICAS
+inline constexpr int kHoverHint = -145;          // «pista» del puzle (arriba, en partida)
 inline constexpr int kHoverQuickLevel = -150;   // +0..2
 inline constexpr int kHoverQuickTheme = -160;   // +0..3 (4 temas)
 inline constexpr int kHoverQuickBoard = -170;   // +0..3
@@ -261,10 +262,13 @@ struct UiState {
     int daily_streak = 0;        // racha de retos diarios ganados
 
     bool puzzle = false;         // puzle diario: posición fija, hay que ganar
+    bool puzzle_free = false;    // puzle libre (semilla al azar): no cuenta para hoy
     std::string puzzle_date;     // fecha del puzle ("2026-12-30")
     bool puzzle_today_done = false;  // ¿está resuelto el puzle de hoy?
     int puzzle_today_state = 0;  // 0 sin intentar · 1 resuelto · 2 fallado
     int preset_moves = 0;        // jugadas que ya trae la posición del puzle
+    int hint_cell = -1;          // casilla que marca la «pista» del puzle (-1 = ninguna)
+    Uint32 hint_time = 0;        // instante en que se pidió la pista
 
     // --- Modo demostración (IA contra IA cuando el menú se queda solo) ---
     bool attract = false;          // pantalla de demostración activa
@@ -446,6 +450,8 @@ inline SDL_Rect playing_button_rect(int i) {
     const int ws[3] = {150, 170, 130};
     return {xs[i], 692, ws[i], 48};
 }
+// Botón «pista» del puzle: arriba, entre el título y el botón de pausa.
+inline SDL_Rect playing_hint_rect() { return {214, 27, 96, 36}; }
 inline constexpr int kPlayingNodesY = 676;
 inline constexpr int kPlayingHintY = 752;
 
@@ -569,6 +575,7 @@ inline int hover_id_at(Screen screen, int n, int x, int y) {
             if (in(playing_pause_rect())) return kHoverPause;
             if (in(playing_icon_rect(0))) return kHoverSound;
             if (in(playing_icon_rect(1))) return kHoverGear;
+            if (in(playing_hint_rect())) return kHoverHint;
             for (int i = 0; i < 3; ++i) {
                 if (in(playing_button_rect(i))) {
                     return i == 0 ? kHoverNew : (i == 1 ? kHoverUndo : kHoverMenuPlaying);

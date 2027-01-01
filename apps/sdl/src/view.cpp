@@ -621,8 +621,9 @@ void draw_menu(Canvas& cv, const ui::UiState& ui, const Palette& p) {
     } else {
         daily_desc = i18n::t(ui.daily_today_done ? "menu.daily_done" : "menu.daily_todo");
     }
-    const std::string puzzle_desc =
-        i18n::t(ui.puzzle_today_state == 1 ? "menu.puzzle_done" : "menu.puzzle_todo");
+    const std::string puzzle_desc = i18n::t(ui.puzzle_today_state == 1
+                                               ? "menu.puzzle_done_free"
+                                               : "menu.puzzle_todo");
     struct Mode {
         const char* title;
         std::string desc;
@@ -789,6 +790,12 @@ void draw_playing(Canvas& cv, const game::Session& game, const ui::UiState& ui, 
                      ui, ui.hover == ui::kHoverSound, ui::is_pressed(ui, ui::kHoverSound), false, p);
     draw_icon_button(cv, ui::playing_icon_rect(1), Icon::Settings, ui, ui.hover == ui::kHoverGear,
                      ui::is_pressed(ui, ui::kHoverGear), false, p);
+    // En el puzle, un botón «pista» marca la casilla de la solución.
+    if (ui.puzzle && !game.is_over()) {
+        draw_button(cv, ui::playing_hint_rect(), i18n::t("playing.hint_btn"), BtnKind::Pill, ui,
+                    ui.hover == ui::kHoverHint, ui::is_pressed(ui, ui::kHoverHint), false,
+                    Icon::Puzzle, false, p);
+    }
 
     if (ui.online || ui.daily || ui.puzzle) {
         // Píldora superior: en online, rol + rival; en el reto diario, la
@@ -802,7 +809,8 @@ void draw_playing(Canvas& cv, const game::Session& game, const ui::UiState& ui, 
                         : std::string());
             ready = ui.online_ready;
         } else if (ui.puzzle) {
-            info = std::string(i18n::t("playing.puzzle")) + ui.puzzle_date;
+            info = std::string(i18n::t(ui.puzzle_free ? "playing.puzzle_free" : "playing.puzzle")) +
+                   ui.puzzle_date;
         } else {
             info = std::string(i18n::t("playing.daily")) + ui.daily_date;
         }
@@ -825,6 +833,23 @@ void draw_playing(Canvas& cv, const game::Session& game, const ui::UiState& ui, 
     const bool allow_play = !game.is_over() && !ui.machine_thinking && my_turn && !ui.spectator &&
                             !(ui.online && !ui.online_ready);
     draw_board(cv, game, ui, p, allow_play, static_cast<float>(shake));
+
+    // Pista del puzle: un aro que late alrededor de la casilla de la solución.
+    if (ui.hint_cell >= 0 && ui.hint_cell < game.board().cell_count() &&
+        game.board().is_free(ui.hint_cell)) {
+        const SDL_Rect hr = ui::cell_rect(ui.hint_cell, game.board().side());
+        const float pulse =
+            motion_ok(ui) ? (0.5f + 0.5f * std::sin(static_cast<float>(ui.anim_now) / 170.0))
+                          : 0.6f;
+        const float grow = 3.0f + 3.0f * pulse;
+        cv.round_rect_ring(static_cast<float>(hr.x) - grow, static_cast<float>(hr.y) - grow,
+                           static_cast<float>(hr.w) + 2.0f * grow,
+                           static_cast<float>(hr.h) + 2.0f * grow, 16.0f + grow, 2.4f,
+                           ui::with_alpha(p.highlight, static_cast<Uint8>(150 + 100 * pulse)));
+        cv.sparkle(static_cast<float>(ui::cell_center_x(ui.hint_cell, game.board().side())),
+                   static_cast<float>(hr.y) - 12.0f, 7.0f + 3.0f * pulse, p.highlight,
+                   static_cast<Uint8>(140 + 100 * pulse));
+    }
 
     if (ui.settings.show_nodes && ui.nodes_searched > 0 && !ui.online) {
         cv.text(std::string(i18n::t("playing.nodes")) + std::to_string(ui.nodes_searched),

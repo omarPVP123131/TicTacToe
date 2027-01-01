@@ -293,6 +293,7 @@ bool App::try_play_cell(int cell, std::uint32_t now) {
 
     const domain::Player player = game.turn();  // turno actual antes de jugar
     if (!game.play(cell)) return false;
+    ui.hint_cell = -1;  // la pista era para la jugada que se acaba de hacer
     mark_local_move(cell, player, now);
     if (ui.online) (void)net.send_move(cell);  // el rival juega su turno
     sfx.play(sound::tick());
@@ -328,6 +329,8 @@ void App::start_game(int mode, std::uint32_t now) {
     puzzle = (mode == 5);
     ui.share_open = false;
     ui.preset_moves = 0;
+    ui.hint_cell = -1;
+    puzzle_free = false;
     game = game::Session(domain::PLAYER_X, ui.settings.side, ui.settings.k);
     engine.set_level(level_from_index(ui.level_index));
     engine.reset_nodes();
@@ -361,6 +364,7 @@ void App::start_game(int mode, std::uint32_t now) {
     ui.daily = daily;
     ui.daily_date = daily ? today_date() : std::string();
     ui.puzzle = puzzle;
+    ui.puzzle_free = false;
     ui.puzzle_date = puzzle ? today_date() : std::string();
 
     if (mode == 2) {
@@ -419,6 +423,7 @@ void App::new_round(std::uint32_t now) {
         ui.win_time = -1;
         ui.last_move_cell = -1;
         ui.last_move_player = ' ';
+        ui.hint_cell = -1;
         think_pending = false;
         ui.paused = false;
         ui.machine_thinking = false;
@@ -430,6 +435,7 @@ void App::new_round(std::uint32_t now) {
         sfx.play(sound::click());
         return;
     }
+    ui.hint_cell = -1;
     game = game::Session(domain::PLAYER_X, ui.settings.side, ui.settings.k);
     ui.win_time = -1;
     ui.last_move_cell = -1;
@@ -455,6 +461,7 @@ void App::undo_move(std::uint32_t now) {
     if (!game.history().empty()) (void)game.undo();
     ui.last_move_cell = -1;
     ui.last_move_player = ' ';
+    ui.hint_cell = -1;
     ui.win_time = -1;
     think_pending = false;
     ui.machine_thinking = false;
@@ -485,6 +492,9 @@ void App::go_menu(std::uint32_t now) {
     ui.win_time = -1;
     ui.last_move_cell = -1;
     ui.last_move_player = ' ';
+    ui.hint_cell = -1;
+    ui.puzzle_free = false;
+    puzzle_free = false;
     game = game::Session(domain::PLAYER_X, ui.settings.side, ui.settings.k);
     ui.screen = ui::Screen::Menu;
     ui.screen_time = now;
@@ -682,6 +692,42 @@ void App::start_puzzle(std::uint32_t now) {
     start_game(5, now);
 }
 
+void App::start_free_puzzle(std::uint32_t now) {
+    // Puzle libre: misma mecánica que el diario, pero con una semilla al azar
+    // (no depende de la fecha y no cuenta para el puzle de hoy). Se juega
+    // igual contra la IA Normal.
+    start_game(5, now);  // deja el modo puzle y la interfaz listos
+    const std::uint64_t seed = static_cast<std::uint64_t>(std::time(nullptr)) ^
+                               (static_cast<std::uint64_t>(SDL_GetTicks()) << 20);
+    puzzle_def = ai::daily_puzzle(seed);
+    game = game::Session(domain::PLAYER_X, 3, 3);
+    puzzle_moves.clear();
+    for (const ai::PuzzleMove& m : puzzle_def.moves) {
+        if (game.play(m.cell)) {
+            puzzle_moves.push_back(game::Move{m.player, static_cast<std::uint8_t>(m.cell)});
+        }
+    }
+    ui.preset_moves = static_cast<int>(game.history().size());
+    engine.set_level(ai::Level::Normal);
+    engine.set_seed(seed);
+    puzzle_free = true;
+    ui.puzzle_free = true;
+    ui.puzzle_date.clear();
+    ui.hint_cell = -1;
+}
+
+void App::show_hint(std::uint32_t now) {
+    // Solo en el puzle, con la partida en curso y en el turno de la X: marca
+    // con un aro la casilla de la solución (la que calculó el generador).
+    if (!ui.puzzle || ui.screen != ui::Screen::Playing || ui.paused) return;
+    if (game.is_over() || game.turn() != domain::PLAYER_X) return;
+    if (puzzle_def.solution < 0 || puzzle_def.solution >= game.board().cell_count()) return;
+    if (!game.board().is_free(puzzle_def.solution)) return;
+    ui.hint_cell = puzzle_def.solution;
+    ui.hint_time = now;
+    sfx.play(sound::click());
+}
+
 void App::close_share() {
     ui.share_open = false;
     ui.hover = ui::kHoverNone;
@@ -695,7 +741,9 @@ void App::share_result(std::uint32_t now) {
     const domain::State st = game.state();
     const int moves = std::max(0, static_cast<int>(game.history().size()) - ui.preset_moves);
     const std::string date = ui.puzzle ? ui.puzzle_date : ui.daily_date;
-    const char* kind = ui.puzzle ? i18n::t("share.puzzle") : i18n::t("share.daily");
+    const char* kind = ui.puzzle
+                           ? i18n::t(ui.puzzle_free ? "share.puzzle_free" : "share.puzzle")
+                           : i18n::t("share.daily");
     const char* res = st == domain::State::XWins   ? i18n::t("share.win")
                       : st == domain::State::OWins ? i18n::t("share.loss")
                                                    : i18n::t("share.draw");
@@ -891,7 +939,7 @@ void App::on_round_over(std::uint32_t now) {
         r.side = game.board().side();
         r.k = game.board().win_length();
         r.daily = daily;
-        r.puzzle = puzzle;
+        r.puzzle = puzzle && !puzzle_free;  // el puzle libre no es el de hoy
         for (const game::Move& m : game.history()) {
             r.moves.push_back(stats::MoveRecord{m.player, m.cell});
         }
@@ -1030,6 +1078,7 @@ void App::activate_hover(std::uint32_t now) {
             else if (h == ui::kHoverSound) toggle_sound();
             else if (h == ui::kHoverLanguage) toggle_language();
             else if (h == ui::kHoverPause) toggle_pause(now);
+            else if (h == ui::kHoverHint) show_hint(now);
             else if (h == ui::kHoverGear) open_settings(now);
             break;
         }
@@ -1251,6 +1300,8 @@ void App::handle_key(SDL_Keycode key, std::uint32_t now) {
             go_menu(now);
         } else if (key == SDLK_p) {
             toggle_pause(now);
+        } else if (key == SDLK_h && ui.puzzle) {
+            show_hint(now);  // pista del puzle (la H del menú abre la ayuda)
         }
     } else if (ui.screen == ui::Screen::Result) {
         if (key == SDLK_r) {
@@ -1272,6 +1323,8 @@ void App::handle_key(SDL_Keycode key, std::uint32_t now) {
             start_game(4, now);  // IA vs IA (espectador)
         } else if (key == SDLK_p) {
             start_puzzle(now);  // puzle diario
+        } else if (key == SDLK_o) {
+            start_free_puzzle(now);  // puzle libre (semilla al azar)
         } else if (key == SDLK_h || key == SDLK_F1) {
             open_help(now);  // cómo jugar
         }

@@ -39,6 +39,7 @@ struct App {
     bool spectator = false;     // IA vs IA: las dos fichas las mueve la máquina
     bool daily = false;         // partida del reto diario
     bool puzzle = false;        // puzle diario: posición fija, hay que ganar
+    bool puzzle_free = false;   // puzle libre: semilla al azar, no cuenta para hoy
     ai::Puzzle puzzle_def;      // definición del puzle del día
     std::vector<game::Move> puzzle_moves;  // jugadas que llevan a la posición
     bool quit = false;
@@ -98,6 +99,8 @@ struct App {
     void toggle_pause(std::uint32_t now);
     void open_help(std::uint32_t now);
     void start_puzzle(std::uint32_t now);
+    void start_free_puzzle(std::uint32_t now);  // puzle con semilla al azar (tecla O)
+    void show_hint(std::uint32_t now);          // marca la casilla de la solución
     void share_result(std::uint32_t now);
     void close_share();
     void haptic(int ms);          // vibración en móvil (no-op en escritorio)
