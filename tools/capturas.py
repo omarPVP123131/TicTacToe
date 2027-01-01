@@ -22,6 +22,7 @@ import tempfile
 # (archivo de salida, argumentos del juego)
 SHOTS = [
     ("menu.png", ["menu", "0"]),
+    ("menu_continuar.png", ["continuar", "0"]),
     ("menu_claro.png", ["menu", "1"]),
     ("menu_en.png", ["menu", "0", "--idioma", "en"]),
     ("playing.png", ["playing", "0"]),

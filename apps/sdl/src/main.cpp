@@ -186,6 +186,11 @@ void prepare_capture(app::App& app, const std::string& state, std::uint32_t now)
 
     if (state == "menu") {
         app.ui.screen = ui::Screen::Menu;
+    } else if (state == "continuar") {
+        // Menú con una partida a medias guardada: aparece el botón CONTINUAR.
+        app.saved.valid = true;
+        app.ui.can_continue = true;
+        app.ui.screen = ui::Screen::Menu;
     } else if (state == "playing") {
         fill_partial_game(app.game, 5);
         if (!app.game.history().empty()) {
@@ -355,7 +360,7 @@ void print_usage() {
     std::printf(
         "Tres en Raya — frontend SDL2\n"
         "uso: tresenraya_sdl [opciones]\n"
-        "  --captura|--capture <archivo> [menu|playing|result|stats|settings|online|replay|help|paused|spectator|puzzle|pista|share|attract] [tema]\n"
+        "  --captura|--capture <archivo> [menu|continuar|playing|result|stats|settings|online|replay|help|paused|spectator|puzzle|pista|share|attract] [tema]\n"
         "  --gif <prefijo>        genera frames BMP de una jugada animada\n"
         "  --tema|--theme 0|1|2   oscuro (0), claro (1), retro (2)\n"
         "  --idioma|--language es|en   idioma de la interfaz\n"
@@ -471,7 +476,10 @@ int main(int argc, char** argv) {
 
     // --- Controlador (sin ventanas ni dibujo) ---
     app::App app;
-    if (no_config || !capture_file.empty() || !gif_prefix.empty()) app.use_config_file = false;
+    if (no_config || !capture_file.empty() || !gif_prefix.empty()) {
+        app.use_config_file = false;
+        app.use_save_file = false;  // las capturas no tocan la partida a medias
+    }
     app.net_port = port;
     app.join_host = join_host;
     app.join_port = join_port;

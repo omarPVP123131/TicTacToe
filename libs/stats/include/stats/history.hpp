@@ -67,6 +67,13 @@ struct DayStat {
 };
 
 /// Historial de partidas. Se carga desde un archivo y se guarda de nuevo.
+/// Día anterior a "YYYY-MM-DD" (para el puzle de ayer). Si la fecha no se
+/// entiende, devuelve la misma.
+[[nodiscard]] std::string prev_day(const std::string& date);
+
+/// Día siguiente a "YYYY-MM-DD". Si la fecha no se entiende, devuelve la misma.
+[[nodiscard]] std::string next_day(const std::string& date);
+
 class History {
 public:
     [[nodiscard]] const std::vector<GameResult>& entries() const noexcept {

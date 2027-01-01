@@ -86,6 +86,7 @@ void App::init() {
 
     if (!history.load(history_path)) history = stats::History();
     refresh_stats();
+    read_in_progress();  // ¿hay una partida a medias? el menú ofrecerá CONTINUAR
 
     game = game::Session(domain::PLAYER_X, ui.settings.side, ui.settings.k);
     ui.screen = ui::Screen::Menu;
@@ -161,6 +162,151 @@ void App::save_settings() {
         << "k=" << s.k << '\n'
         << "level=" << ui.level_index << '\n'
         << "language=" << s.language << '\n';
+}
+
+// --- Partida a medias ----------------------------------------------------------
+// Se guarda en un texto de una línea (misma idea que el historial):
+//   partida1 <modo> <lado> <k> <nivel> <x> <o> <empates> <preset> <fecha diaria|-> <fecha puzle|->
+//            <libre 0|1> <semilla> <X0,O4,...>
+// Solo se escribe si la partida está en curso, no es online ni de espectador y
+// ya tiene alguna jugada. Al terminar la partida el archivo se borra.
+void App::save_in_progress() {
+    if (ui.online || spectator || game.is_over() || game.history().empty()) return;
+    saved = SavedGame{};
+    saved.valid = true;
+    saved.mode = puzzle ? 5 : (daily ? 3 : (vs_ai ? 0 : 1));
+    saved.side = game.board().side();
+    saved.k = game.board().win_length();
+    saved.level = ui.level_index;
+    saved.score_x = ui.score_x;
+    saved.score_o = ui.score_o;
+    saved.draws = ui.draws;
+    saved.preset = ui.preset_moves;
+    saved.daily_date = daily ? ui.daily_date : std::string();
+    saved.puzzle_date = puzzle ? ui.puzzle_date : std::string();
+    saved.free = puzzle_free;
+    saved.yesterday = puzzle_yesterday;
+    saved.seed = puzzle ? puzzle_seed : 0;
+    for (const game::Move& m : game.history()) saved.moves.push_back(m);
+    if (!use_save_file) return;
+    std::ofstream out(save_path);
+    if (!out) return;
+    out << "partida1 " << saved.mode << ' ' << saved.side << ' ' << saved.k << ' ' << saved.level
+        << ' ' << saved.score_x << ' ' << saved.score_o << ' ' << saved.draws << ' ' << saved.preset
+        << ' ' << (saved.daily_date.empty() ? "-" : saved.daily_date) << ' '
+        << (saved.puzzle_date.empty() ? "-" : saved.puzzle_date) << ' ' << (saved.free ? 1 : 0) << ' '
+        << (saved.yesterday ? 1 : 0) << ' ' << saved.seed << ' ';
+    for (std::size_t i = 0; i < saved.moves.size(); ++i) {
+        if (i != 0) out << ',';
+        out << saved.moves[i].player << static_cast<int>(saved.moves[i].cell);
+    }
+    out << '\n';
+}
+
+void App::clear_in_progress() {
+    saved = SavedGame{};
+    ui.can_continue = false;
+    if (use_save_file) std::remove(save_path.c_str());
+}
+
+bool App::read_in_progress() {
+    saved = SavedGame{};
+    ui.can_continue = false;
+    if (!use_save_file) return false;
+    std::ifstream in(save_path);
+    if (!in) return false;
+    std::string magic, daily_date = "-", puzzle_date = "-", moves;
+    int mode = 0, side = 3, k = 3, level = 2, sx = 0, so = 0, sd = 0, preset = 0, free = 0, yday = 0;
+    std::uint64_t seed = 0;
+    if (!(in >> magic >> mode >> side >> k >> level >> sx >> so >> sd >> preset >> daily_date >>
+          puzzle_date >> free >> yday >> seed >> moves)) {
+        return false;
+    }
+    if (magic != "partida1") return false;
+    if (mode != 0 && mode != 1 && mode != 3 && mode != 5) return false;
+    if (side < 3 || side > domain::kMaxSide || k < 3 || k > side) return false;
+    if (level < 0 || level > 2) return false;
+    // Las jugadas se validan de verdad: se reproducen en un tablero nuevo y
+    // tienen que ser legales y dejar la partida sin terminar.
+    std::vector<game::Move> mv;
+    std::size_t start = 0;
+    while (start < moves.size()) {
+        const std::size_t comma = moves.find(',', start);
+        const std::string tok =
+            moves.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+        if (tok.size() < 2 || (tok[0] != 'X' && tok[0] != 'O')) return false;
+        const int cell = std::atoi(tok.c_str() + 1);
+        if (cell < 0 || cell >= side * side) return false;
+        mv.push_back(game::Move{tok[0], static_cast<std::uint8_t>(cell)});
+        if (comma == std::string::npos) break;
+        start = comma + 1;
+    }
+    if (mv.empty()) return false;
+    game::Session probe(domain::PLAYER_X, side, k);
+    for (const game::Move& m : mv) {
+        if (probe.turn() != static_cast<domain::Player>(m.player)) return false;
+        if (!probe.play(m.cell)) return false;
+    }
+    if (probe.is_over()) return false;  // terminada: no hay nada que continuar
+    saved.valid = true;
+    saved.mode = mode;
+    saved.side = side;
+    saved.k = k;
+    saved.level = level;
+    saved.score_x = sx;
+    saved.score_o = so;
+    saved.draws = sd;
+    saved.preset = preset;
+    saved.daily_date = (daily_date == "-") ? std::string() : daily_date;
+    saved.puzzle_date = (puzzle_date == "-") ? std::string() : puzzle_date;
+    saved.free = (free != 0);
+    saved.yesterday = (yday != 0);
+    saved.seed = seed;
+    saved.moves = std::move(mv);
+    ui.can_continue = true;
+    return true;
+}
+
+void App::continue_game(std::uint32_t now) {
+    if (!saved.valid) return;
+    const SavedGame g = saved;  // start_game pisa `saved`
+    start_game(g.mode, now);
+    if (g.mode == 5) {
+        // Puzle: se regenera con la semilla guardada (diario o libre) y se
+        // vuelven a poner las jugadas que ya traía la posición.
+        puzzle_def = ai::daily_puzzle(g.seed);
+        game = game::Session(domain::PLAYER_X, 3, 3);
+        puzzle_moves.clear();
+        for (const ai::PuzzleMove& m : puzzle_def.moves) {
+            if (game.play(m.cell)) {
+                puzzle_moves.push_back(game::Move{m.player, static_cast<std::uint8_t>(m.cell)});
+            }
+        }
+        ui.preset_moves = static_cast<int>(game.history().size());
+        engine.set_level(ai::Level::Normal);
+        engine.set_seed(g.seed);
+        puzzle_seed = g.seed;
+        puzzle_free = g.free;
+        ui.puzzle_free = g.free;
+        puzzle_yesterday = g.yesterday;
+        ui.puzzle_yesterday = g.yesterday;
+        ui.puzzle_date = g.puzzle_date;
+    } else if (g.mode == 3) {
+        // Reto diario: la IA vuelve a tener la semilla de la fecha del reto.
+        ui.daily_date = g.daily_date;
+        engine.set_seed(daily_seed_for(g.daily_date));
+    } else {
+        game = game::Session(domain::PLAYER_X, g.side, g.k);
+        ui.level_index = g.level;
+        engine.set_level(level_from_index(g.level));
+    }
+    for (const game::Move& m : g.moves) (void)game.play(m.cell);
+    ui.score_x = g.score_x;
+    ui.score_o = g.score_o;
+    ui.draws = g.draws;
+    ui.hint_cell = -1;
+    ui.can_continue = false;
+    save_in_progress();  // el archivo vuelve a reflejar la partida en curso
 }
 
 void App::reset_settings(std::uint32_t now) {
@@ -298,6 +444,7 @@ bool App::try_play_cell(int cell, std::uint32_t now) {
     if (ui.online) (void)net.send_move(cell);  // el rival juega su turno
     sfx.play(sound::tick());
     haptic(8);
+    save_in_progress();  // por si se cierra el juego a mitad de partida
     return true;
 }
 
@@ -310,6 +457,7 @@ void App::start_game(int mode, std::uint32_t now) {
         ui.online_joining = false;
         ui.peer.clear();
     }
+    clear_in_progress();  // una partida nueva sustituye a la que estaba a medias
     ui.status.clear();
     ui.status_tone = 0;
     ui.score_x = ui.score_o = ui.draws = 0;
@@ -331,6 +479,7 @@ void App::start_game(int mode, std::uint32_t now) {
     ui.preset_moves = 0;
     ui.hint_cell = -1;
     puzzle_free = false;
+    puzzle_yesterday = false;
     game = game::Session(domain::PLAYER_X, ui.settings.side, ui.settings.k);
     engine.set_level(level_from_index(ui.level_index));
     engine.reset_nodes();
@@ -347,7 +496,8 @@ void App::start_game(int mode, std::uint32_t now) {
         // derivada de la fecha (igual para todo el mundo). Se juega contra la
         // IA Normal y se reconstruye aplicando las jugadas que la generaron.
         const std::string today = today_date();
-        puzzle_def = ai::daily_puzzle(daily_seed_for(today));
+        puzzle_seed = daily_seed_for(today);
+        puzzle_def = ai::daily_puzzle(puzzle_seed);
         game = game::Session(domain::PLAYER_X, 3, 3);
         puzzle_moves.clear();
         for (const ai::PuzzleMove& m : puzzle_def.moves) {
@@ -357,7 +507,7 @@ void App::start_game(int mode, std::uint32_t now) {
         }
         ui.preset_moves = static_cast<int>(game.history().size());
         engine.set_level(ai::Level::Normal);
-        engine.set_seed(daily_seed_for(today));
+        engine.set_seed(puzzle_seed);
     }
     ui.paused = false;
     ui.spectator = spectator;
@@ -365,6 +515,7 @@ void App::start_game(int mode, std::uint32_t now) {
     ui.daily_date = daily ? today_date() : std::string();
     ui.puzzle = puzzle;
     ui.puzzle_free = false;
+    ui.puzzle_yesterday = false;
     ui.puzzle_date = puzzle ? today_date() : std::string();
 
     if (mode == 2) {
@@ -416,6 +567,7 @@ void App::new_round(std::uint32_t now) {
         }
         return;
     }
+    clear_in_progress();  // la revancha es una partida nueva
     if (puzzle) {
         // El puzle se repite igual: misma posición y misma IA.
         game = game::Session(domain::PLAYER_X, 3, 3);
@@ -465,6 +617,8 @@ void App::undo_move(std::uint32_t now) {
     ui.win_time = -1;
     think_pending = false;
     ui.machine_thinking = false;
+    if (game.history().empty()) clear_in_progress();
+    else save_in_progress();
     sfx.play(sound::click());
 }
 
@@ -494,11 +648,14 @@ void App::go_menu(std::uint32_t now) {
     ui.last_move_player = ' ';
     ui.hint_cell = -1;
     ui.puzzle_free = false;
+    ui.puzzle_yesterday = false;
     puzzle_free = false;
+    puzzle_yesterday = false;
     game = game::Session(domain::PLAYER_X, ui.settings.side, ui.settings.k);
     ui.screen = ui::Screen::Menu;
     ui.screen_time = now;
     ui.attract = false;
+    ui.can_continue = saved.valid;  // ¿se dejó una partida a medias?
     last_input_ms = now;  // el menú vuelve a contar desde cero
     refresh_stats();
     sfx.play(sound::click());
@@ -699,6 +856,7 @@ void App::start_free_puzzle(std::uint32_t now) {
     start_game(5, now);  // deja el modo puzle y la interfaz listos
     const std::uint64_t seed = static_cast<std::uint64_t>(std::time(nullptr)) ^
                                (static_cast<std::uint64_t>(SDL_GetTicks()) << 20);
+    puzzle_seed = seed;
     puzzle_def = ai::daily_puzzle(seed);
     game = game::Session(domain::PLAYER_X, 3, 3);
     puzzle_moves.clear();
@@ -712,7 +870,35 @@ void App::start_free_puzzle(std::uint32_t now) {
     engine.set_seed(seed);
     puzzle_free = true;
     ui.puzzle_free = true;
+    puzzle_yesterday = false;
+    ui.puzzle_yesterday = false;
     ui.puzzle_date.clear();
+    ui.hint_cell = -1;
+}
+
+void App::start_yesterday_puzzle(std::uint32_t now) {
+    // Puzle de ayer: el mismo generador con la semilla de la fecha de ayer.
+    // Se juega igual que el diario, pero no cuenta para el puzle de hoy.
+    const std::string day = stats::prev_day(today_date());
+    start_game(5, now);
+    const std::uint64_t seed = daily_seed_for(day);
+    puzzle_seed = seed;
+    puzzle_def = ai::daily_puzzle(seed);
+    game = game::Session(domain::PLAYER_X, 3, 3);
+    puzzle_moves.clear();
+    for (const ai::PuzzleMove& m : puzzle_def.moves) {
+        if (game.play(m.cell)) {
+            puzzle_moves.push_back(game::Move{m.player, static_cast<std::uint8_t>(m.cell)});
+        }
+    }
+    ui.preset_moves = static_cast<int>(game.history().size());
+    engine.set_level(ai::Level::Normal);
+    engine.set_seed(seed);
+    puzzle_free = false;
+    ui.puzzle_free = false;
+    puzzle_yesterday = true;
+    ui.puzzle_yesterday = true;
+    ui.puzzle_date = day;
     ui.hint_cell = -1;
 }
 
@@ -741,9 +927,9 @@ void App::share_result(std::uint32_t now) {
     const domain::State st = game.state();
     const int moves = std::max(0, static_cast<int>(game.history().size()) - ui.preset_moves);
     const std::string date = ui.puzzle ? ui.puzzle_date : ui.daily_date;
-    const char* kind = ui.puzzle
-                           ? i18n::t(ui.puzzle_free ? "share.puzzle_free" : "share.puzzle")
-                           : i18n::t("share.daily");
+    const char* kind = ui.puzzle ? i18n::t(ui.puzzle_yesterday ? "share.puzzle_yesterday"
+                                          : (ui.puzzle_free ? "share.puzzle_free" : "share.puzzle"))
+                                 : i18n::t("share.daily");
     const char* res = st == domain::State::XWins   ? i18n::t("share.win")
                       : st == domain::State::OWins ? i18n::t("share.loss")
                                                    : i18n::t("share.draw");
@@ -964,7 +1150,7 @@ void App::on_round_over(std::uint32_t now) {
         r.side = game.board().side();
         r.k = game.board().win_length();
         r.daily = daily;
-        r.puzzle = puzzle && !puzzle_free;  // el puzle libre no es el de hoy
+        r.puzzle = puzzle && !puzzle_free && !puzzle_yesterday;  // ni el libre ni el de ayer
         for (const game::Move& m : game.history()) {
             r.moves.push_back(stats::MoveRecord{m.player, m.cell});
         }
@@ -973,6 +1159,7 @@ void App::on_round_over(std::uint32_t now) {
         refresh_stats();
     }
 
+    clear_in_progress();  // terminada: no hay partida a medias que continuar
     ui.hover = ui::kHoverNone;
     ui.machine_thinking = false;
     think_pending = false;
@@ -1005,6 +1192,7 @@ int App::hover_focus_next(int delta) {
             ids.push_back(ui::kHoverGear);
             ids.push_back(ui::kHoverSettings);
             ids.push_back(ui::kHoverStats);
+            if (ui.can_continue) ids.push_back(ui::kHoverContinue);
             break;
         case ui::Screen::Result:
             if (ui.share_open) {
@@ -1080,6 +1268,7 @@ void App::activate_hover(std::uint32_t now) {
             else if (h == ui::kHoverHelp) open_help(now);
             else if (h == ui::kHoverGear || h == ui::kHoverSettings) open_settings(now);
             else if (h == ui::kHoverStats) open_stats(now);
+            else if (h == ui::kHoverContinue) continue_game(now);
             else if (h >= ui::kHoverQuickLevel - 2 && h <= ui::kHoverQuickLevel) {
                 ui.level_index = ui::kHoverQuickLevel - h;
                 engine.set_level(level_from_index(ui.level_index));
@@ -1180,7 +1369,7 @@ void App::handle_event(const SDL_Event& ev) {
         if (ui.share_open) {
             return ui::share_close_at(x, y) ? ui::kHoverShareClose : ui::kHoverNone;
         }
-        return ui::hover_id_at(ui.screen, side, x, y);
+        return ui::hover_id_at(ui.screen, side, x, y, ui.can_continue);
     };
 
     switch (ev.type) {
@@ -1348,8 +1537,12 @@ void App::handle_key(SDL_Keycode key, std::uint32_t now) {
             start_game(4, now);  // IA vs IA (espectador)
         } else if (key == SDLK_p) {
             start_puzzle(now);  // puzle diario
+        } else if (key == SDLK_c && ui.can_continue) {
+            continue_game(now);  // retomar la partida a medias
         } else if (key == SDLK_o) {
             start_free_puzzle(now);  // puzle libre (semilla al azar)
+        } else if (key == SDLK_y) {
+            start_yesterday_puzzle(now);  // el puzle de ayer
         } else if (key == SDLK_h || key == SDLK_F1) {
             open_help(now);  // cómo jugar
         }
@@ -1561,6 +1754,7 @@ void App::update(std::uint32_t now) {
             if (cell >= 0) {
                 mark_local_move(cell, domain::PLAYER_O, now);
                 sfx.play(sound::tick());
+                save_in_progress();
             }
             think_pending = false;
             ui.machine_thinking = false;

@@ -728,8 +728,13 @@ void draw_menu(Canvas& cv, const ui::UiState& ui, const Palette& p) {
                 ui.hover == ui::kHoverStats, ui::is_pressed(ui, ui::kHoverStats), false, Icon::Trophy,
                 true, p);
 
-    // Pie: pista fija o aviso puntual (por ejemplo, "NO SE PUDO ABRIR EL PUERTO").
-    if (!ui.status.empty()) {
+    // Pie: botón CONTINUAR si hay una partida a medias; si no, la pista fija o
+    // un aviso puntual (por ejemplo, "NO SE PUDO ABRIR EL PUERTO").
+    if (ui.can_continue) {
+        draw_button(cv, ui::menu_continue_rect(), i18n::t("menu.continue"), BtnKind::Primary, ui,
+                    ui.hover == ui::kHoverContinue, ui::is_pressed(ui, ui::kHoverContinue), false,
+                    Icon::Play, true, p);
+    } else if (!ui.status.empty()) {
         const SDL_Color sc = (ui.status_tone == 2) ? p.text_dim
                              : (ui.status_tone == 1 ? p.accent : p.text);
         cv.text(ui.status, cx, 694.0f, 11.0f, sc, gfx::kCenter, 0.8f);
@@ -809,7 +814,8 @@ void draw_playing(Canvas& cv, const game::Session& game, const ui::UiState& ui, 
                         : std::string());
             ready = ui.online_ready;
         } else if (ui.puzzle) {
-            info = std::string(i18n::t(ui.puzzle_free ? "playing.puzzle_free" : "playing.puzzle")) +
+            info = std::string(i18n::t(ui.puzzle_yesterday   ? "playing.puzzle_yesterday"
+                                      : (ui.puzzle_free ? "playing.puzzle_free" : "playing.puzzle"))) +
                    ui.puzzle_date;
         } else {
             info = std::string(i18n::t("playing.daily")) + ui.daily_date;
@@ -1474,17 +1480,17 @@ void draw_help(Canvas& cv, const ui::UiState& ui, const Palette& p) {
 
     struct Section {
         const char* title;
-        const char* lines[3];
+        const char* lines[4];
     };
     const Section sections[ui::kHelpCards] = {
         {i18n::t("help.rules"),
-         {i18n::t("help.r1"), i18n::t("help.r2"), i18n::t("help.r3")}},
+         {i18n::t("help.r1"), i18n::t("help.r2"), i18n::t("help.r3"), ""}},
         {i18n::t("help.modes"),
-         {i18n::t("help.m1"), i18n::t("help.m2"), i18n::t("help.m3")}},
+         {i18n::t("help.m1"), i18n::t("help.m2"), i18n::t("help.m3"), ""}},
         {i18n::t("help.keys"),
-         {i18n::t("help.k1"), i18n::t("help.k2"), i18n::t("help.k3")}},
+         {i18n::t("help.k1"), i18n::t("help.k2"), i18n::t("help.k3"), i18n::t("help.k4")}},
         {i18n::t("help.web"),
-         {i18n::t("help.p1"), i18n::t("help.p2"), i18n::t("help.p3")}},
+         {i18n::t("help.p1"), i18n::t("help.p2"), i18n::t("help.p3"), ""}},
     };
     for (int i = 0; i < ui::kHelpCards; ++i) {
         const SDL_Rect r = ui::help_card_rect(i);
@@ -1497,8 +1503,9 @@ void draw_help(Canvas& cv, const ui::UiState& ui, const Palette& p) {
         cv.round_rect_ring(x, y, w, h, 20.0f, 1.3f, ui::with_alpha(p.border, 200));
         draw_edge_sheen(cv, x, y, w, 20.0f, ui, p.accent2, 0.15f * static_cast<float>(i));
         cv.text(sections[i].title, x + 18.0f, y + 10.0f, 10.0f, p.accent, gfx::kLeft, 1.4f);
-        for (int l = 0; l < 3; ++l) {
-            cv.text(sections[i].lines[l], x + 18.0f, y + 34.0f + static_cast<float>(l) * 21.0f,
+        for (int l = 0; l < 4; ++l) {
+            if (sections[i].lines[l][0] == '\0') continue;
+            cv.text(sections[i].lines[l], x + 18.0f, y + 32.0f + static_cast<float>(l) * 20.0f,
                     10.5f, p.text, gfx::kLeft, 0.4f);
         }
     }

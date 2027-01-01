@@ -86,6 +86,10 @@ void save_browser_state() {
             if (cfg !== null) localStorage.setItem('ttt_config', cfg);
             var hist = window.TTT_fsRead('historial.txt');
             if (hist !== null) localStorage.setItem('ttt_history', hist);
+            // Partida a medias: si ya no hay archivo, se borra la copia.
+            var save = window.TTT_fsRead('partida.txt');
+            if (save !== null) localStorage.setItem('ttt_save', save);
+            else localStorage.removeItem('ttt_save');
         } catch (e) {
             /* sin localStorage (modo privado) o sin fichero todavía: se ignora */
         }
@@ -99,6 +103,8 @@ void load_browser_state() {
             if (cfg) window.TTT_fsWrite('configuracion.txt', cfg);
             var hist = localStorage.getItem('ttt_history');
             if (hist) window.TTT_fsWrite('historial.txt', hist);
+            var save = localStorage.getItem('ttt_save');
+            if (save) window.TTT_fsWrite('partida.txt', save);
         } catch (e) {
             /* sin localStorage: se empieza con los valores por defecto */
         }
@@ -111,7 +117,9 @@ std::string state_signature(const app::App& app) {
     return std::to_string(s.theme) + "," + std::to_string(s.side) + "," + std::to_string(s.k) +
            "," + std::to_string(s.quality) + "," + std::to_string(s.sound ? 1 : 0) + "," +
            std::to_string(s.language) + "," + std::to_string(app.ui.level_index) + "," +
-           std::to_string(app.history.entries().size());
+           std::to_string(app.history.entries().size()) + "," +
+           std::to_string(app.ui.can_continue ? 1 : 0) + "," +
+           std::to_string(app.game.history().size());
 }
 
 // Espejo accesible: una frase corta con el estado del juego, para el

@@ -12,6 +12,8 @@
 
 #include <cstdio>
 #include <cstring>
+#include <ctime>
+#include <cstdint>
 #include <fstream>
 #include <cmath>
 #include <string>
@@ -25,6 +27,30 @@
 #include "viewport.hpp"
 
 namespace {
+
+// Fecha de hoy en formato YYYY-MM-DD, igual que la calcula el juego.
+std::string test_today() {
+    const std::time_t t = std::time(nullptr);
+    std::tm tm{};
+#if defined(_WIN32)
+    localtime_s(&tm, &t);
+#else
+    localtime_r(&t, &tm);
+#endif
+    char buf[16];
+    std::strftime(buf, sizeof(buf), "%Y-%m-%d", &tm);
+    return std::string(buf);
+}
+
+// Misma semilla que usa el juego para el puzle de una fecha (FNV-1a de 64 bits).
+std::uint64_t test_seed(const std::string& date) {
+    std::uint64_t h = 1469598103934665603ULL;
+    for (unsigned char c : date) {
+        h ^= static_cast<std::uint64_t>(c);
+        h *= 1099511628211ULL;
+    }
+    return h;
+}
 
 int g_checks = 0;
 int g_fails = 0;
@@ -44,11 +70,14 @@ int main() {
     (void)SDL_Init(SDL_INIT_AUDIO);  // si no hay audio, el juego sigue igual
 
     const std::string hist_path = "flujo_historial.txt";
+    const std::string save_path = "flujo_partida.txt";
     std::remove(hist_path.c_str());
+    std::remove(save_path.c_str());
 
     app::App app;
     app.use_config_file = false;
     app.history_path = hist_path;
+    app.save_path = save_path;
     app.init();
 
     CHECK(app.ui.screen == ui::Screen::Menu, "arranca en el menú");
@@ -541,9 +570,89 @@ int main() {
     CHECK(app.ui.puzzle_today_state == 0, "el puzle libre no marca el puzle de hoy");
     app.back_from_overlay(24600);
     CHECK(app.ui.screen == ui::Screen::Menu, "volver de estadísticas al menú");
+    // Puzle de ayer (tecla Y): la semilla es la de la fecha de ayer.
+    SDL_Event key_y = esc2;
+    key_y.key.keysym.sym = SDLK_y;
+    app.handle_event(key_y);
+    CHECK(app.ui.screen == ui::Screen::Playing && app.puzzle, "la tecla Y abre un puzle");
+    CHECK(app.puzzle_yesterday && app.ui.puzzle_yesterday, "el puzle de la tecla Y es el de ayer");
+    CHECK(!app.puzzle_free, "el puzle de ayer no es libre");
+    const std::string yesterday = stats::prev_day(test_today());
+    CHECK(app.ui.puzzle_date == yesterday, "el puzle de ayer lleva la fecha de ayer");
+    CHECK(app.puzzle_def.board.to_text() ==
+              ai::daily_puzzle(test_seed(yesterday)).board.to_text(),
+          "el tablero del puzle de ayer es el de la semilla de ayer");
+    app.go_menu(24650);
+    app.open_stats(24660);
+    CHECK(app.ui.puzzle_today_state == 0, "el puzle de ayer no marca el puzle de hoy");
+    app.back_from_overlay(24670);
+
+    // --- 18) Partida a medias: guardar y reanudar ------------------------------
+    app.go_menu(24700);
+    app.ui.hover = ui::kHoverVsAi;
+    app.activate_hover(24800);
+    CHECK(app.ui.screen == ui::Screen::Playing && app.vs_ai, "partida contra la IA para guardar");
+    CHECK(app.try_play_cell(4, 24900), "la X juega el centro");
+    for (std::uint32_t t = 24964; t < 25500; t += 64) app.update(t);  // responde la máquina
+    CHECK(app.game.history().size() == 2, "la máquina respondió antes de salir");
+    const std::string board_before = app.game.board().to_text();
+    app.go_menu(25600);
+    CHECK(app.ui.can_continue, "el menú ofrece continuar la partida a medias");
+    CHECK(ui::hover_id_at(ui::Screen::Menu, 3, ui::menu_continue_rect().x + 4,
+                          ui::menu_continue_rect().y + 4, true) == ui::kHoverContinue,
+          "el botón CONTINUAR está en el pie del menú");
+    // Reinicio de verdad: otra instancia lee el archivo desde disco.
+    {
+        app::App fresh;
+        fresh.use_config_file = false;
+        fresh.history_path = hist_path;
+        fresh.save_path = save_path;
+        fresh.init();
+        CHECK(fresh.ui.can_continue, "tras reiniciar, el menú ofrece continuar");
+        fresh.ui.hover = ui::kHoverContinue;
+        fresh.activate_hover(25700);
+        CHECK(fresh.ui.screen == ui::Screen::Playing && fresh.vs_ai,
+              "CONTINUAR reabre la partida tras reiniciar");
+        CHECK(fresh.game.board().to_text() == board_before, "el tablero es el que se dejó");
+        CHECK(fresh.game.history().size() == 2, "las jugadas guardadas se conservan");
+        CHECK(fresh.ui.score_x == 0 && fresh.ui.score_o == 0, "el marcador se conserva");
+        CHECK(!fresh.ui.can_continue, "con la partida abierta no se ofrece continuar");
+        fresh.shutdown();
+    }
+    app.ui.hover = ui::kHoverContinue;
+    app.activate_hover(25700);
+    CHECK(app.ui.screen == ui::Screen::Playing && app.vs_ai, "CONTINUAR reabre la partida");
+    CHECK(app.game.board().to_text() == board_before, "el tablero es el que se dejó");
+    CHECK(app.game.history().size() == 2, "las jugadas guardadas se conservan");
+    CHECK(!app.ui.can_continue, "con la partida abierta no se ofrece continuar");
+    // Una partida terminada no deja nada que continuar.
+    app.go_menu(25800);
+    app.ui.hover = ui::kHoverTwoPlayers;
+    app.activate_hover(25900);
+    for (int c : {0, 3, 1, 4, 2}) app.try_play_cell(c, 26000);
+    app.update(26100);  // el fin de ronda se detecta en update()
+    CHECK(app.ui.screen == ui::Screen::Result, "la partida de dos jugadores terminó");
+    app.go_menu(26100);
+    CHECK(!app.ui.can_continue, "una partida terminada no se puede continuar");
+    CHECK(std::ifstream(save_path).good() == false, "el archivo de partida a medias se borró");
+
+    // Un archivo de partida a medias corrupto no rompe el arranque: se ignora.
+    {
+        std::ofstream out(save_path);
+        out << "partida1 9 3 3 2 0 0 0 0 - - 0 0 X0,X0\n";
+        out.close();
+        app::App fresh;
+        fresh.use_config_file = false;
+        fresh.history_path = hist_path;
+        fresh.save_path = save_path;
+        fresh.init();
+        CHECK(!fresh.ui.can_continue, "una partida a medias corrupta se ignora");
+        fresh.shutdown();
+    }
 
     app.shutdown();
     std::remove(hist_path.c_str());
+    std::remove(save_path.c_str());
     std::printf("==== FLUJO UI: %d comprobaciones, %d fallos ====\n", g_checks, g_fails);
     return g_fails == 0 ? 0 : 1;
 }

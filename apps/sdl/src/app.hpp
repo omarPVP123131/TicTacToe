@@ -40,6 +40,7 @@ struct App {
     bool daily = false;         // partida del reto diario
     bool puzzle = false;        // puzle diario: posición fija, hay que ganar
     bool puzzle_free = false;   // puzle libre: semilla al azar, no cuenta para hoy
+    bool puzzle_yesterday = false;  // puzle de ayer: tampoco cuenta para hoy
     ai::Puzzle puzzle_def;      // definición del puzle del día
     std::vector<game::Move> puzzle_moves;  // jugadas que llevan a la posición
     bool quit = false;
@@ -62,6 +63,25 @@ struct App {
     // --- Rutas de datos ---
     std::string history_path = "historial.txt";
     std::string settings_path = "configuracion.txt";
+    std::string save_path = "partida.txt";  // partida a medias (se puede continuar)
+    bool use_save_file = true;
+
+    // --- Partida a medias: guardar y reanudar ---
+    struct SavedGame {
+        bool valid = false;
+        int mode = 0;  // 0 contra la IA, 1 dos jugadores, 3 reto diario, 5 puzle
+        int side = 3;
+        int k = 3;
+        int level = 2;
+        int score_x = 0, score_o = 0, draws = 0;
+        int preset = 0;  // jugadas que ya traía el puzle
+        std::string daily_date, puzzle_date;
+        bool free = false;       // puzle libre
+        bool yesterday = false;  // puzle de ayer
+        std::uint64_t seed = 0;
+        std::vector<game::Move> moves;
+    } saved;
+    std::uint64_t puzzle_seed = 0;  // semilla del puzle en curso (diario o libre)
 
     // --- Piloto automático (pruebas de CI: juega solo contra otra instancia) ---
     bool autopilot = false;
@@ -99,7 +119,8 @@ struct App {
     void toggle_pause(std::uint32_t now);
     void open_help(std::uint32_t now);
     void start_puzzle(std::uint32_t now);
-    void start_free_puzzle(std::uint32_t now);  // puzle con semilla al azar (tecla O)
+    void start_free_puzzle(std::uint32_t now);
+    void start_yesterday_puzzle(std::uint32_t now);  // puzle con semilla al azar (tecla O)
     void show_hint(std::uint32_t now);          // marca la casilla de la solución
     void share_result(std::uint32_t now);
     void close_share();
@@ -116,6 +137,10 @@ struct App {
     // --- Ajustes ---
     void load_settings();
     void save_settings();
+    void save_in_progress();                  // vuelca la partida en curso a disco
+    void clear_in_progress();                 // borra la partida a medias
+    bool read_in_progress();                  // lee la partida a medias (la deja en `saved`)
+    void continue_game(std::uint32_t now);    // «continuar»: retoma la partida guardada
     void reset_settings(std::uint32_t now);  // «por defecto» en CONFIGURACIÓN
     void clear_history(std::uint32_t now);   // «borrar historial» (pide confirmación)
     void refresh_stats();

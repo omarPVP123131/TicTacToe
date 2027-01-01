@@ -86,6 +86,15 @@ void civil_from_days(long long z, int& y, unsigned& m, unsigned& d) {
     }
 }
 
+// ¿Hay un reto diario ganado en esa fecha?
+bool daily_won_on(const std::vector<GameResult>& entries, const std::string& day) {
+    for (const GameResult& e : entries) {
+        if (e.daily && e.date == day && e.result == Result::XWins) return true;
+    }
+    return false;
+}
+}  // namespace
+
 // Día siguiente a "YYYY-MM-DD". Si la fecha no se entiende, devuelve la misma.
 std::string next_day(const std::string& date) {
     int y = 0;
@@ -119,15 +128,6 @@ std::string prev_day(const std::string& date) {
     std::snprintf(buf, sizeof(buf), "%04d-%02u-%02u", py, pm, pd);
     return std::string(buf);
 }
-
-// ¿Hay un reto diario ganado en esa fecha?
-bool daily_won_on(const std::vector<GameResult>& entries, const std::string& day) {
-    for (const GameResult& e : entries) {
-        if (e.daily && e.date == day && e.result == Result::XWins) return true;
-    }
-    return false;
-}
-}  // namespace
 
 std::string History::to_csv() const {
     std::string out = "fecha,resultado,nivel,ganador,modo,jugadas\n";

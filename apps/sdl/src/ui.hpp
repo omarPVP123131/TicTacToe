@@ -216,6 +216,7 @@ inline constexpr int kHoverHelpBack = -142;
 inline constexpr int kHoverSettingsReset = -143;  // «por defecto» en CONFIGURACIÓN
 inline constexpr int kHoverStatsClear = -144;    // «borrar historial» en ESTADÍSTICAS
 inline constexpr int kHoverHint = -145;          // «pista» del puzle (arriba, en partida)
+inline constexpr int kHoverContinue = -146;      // «continuar» la partida a medias
 inline constexpr int kHoverQuickLevel = -150;   // +0..2
 inline constexpr int kHoverQuickTheme = -160;   // +0..3 (4 temas)
 inline constexpr int kHoverQuickBoard = -170;   // +0..3
@@ -263,6 +264,7 @@ struct UiState {
 
     bool puzzle = false;         // puzle diario: posición fija, hay que ganar
     bool puzzle_free = false;    // puzle libre (semilla al azar): no cuenta para hoy
+    bool puzzle_yesterday = false;  // puzle de ayer: tampoco cuenta para hoy
     std::string puzzle_date;     // fecha del puzle ("2026-12-30")
     bool puzzle_today_done = false;  // ¿está resuelto el puzle de hoy?
     int puzzle_today_state = 0;  // 0 sin intentar · 1 resuelto · 2 fallado
@@ -300,6 +302,7 @@ struct UiState {
     std::uint64_t stats_normal_w = 0, stats_normal_l = 0, stats_normal_d = 0;
     std::uint64_t stats_inv_w = 0, stats_inv_l = 0, stats_inv_d = 0;
     bool confirm_clear = false;  // «borrar historial» armado: pide un segundo clic
+    bool can_continue = false;   // hay una partida a medias guardada (botón CONTINUAR)
     std::vector<std::string> recent;              // líneas ya traducidas
     std::vector<int> recent_index;                // índice en history.entries()
     std::vector<char> recent_can_replay;          // ¿la entrada tiene jugadas?
@@ -397,7 +400,7 @@ inline constexpr int kMenuLogoX = kScreenWidth / 2 - 30;
 inline constexpr int kMenuLogoY = 30;
 inline constexpr int kMenuLogoSize = 60;
 inline constexpr int kMenuTitleY = 106;
-inline constexpr int kMenuSubtitleY = 164;
+inline constexpr int kMenuSubtitleY = 154;
 
 // 6 modos: 1 jugador, 2 jugadores, online, reto diario, IA vs IA y puzle.
 inline constexpr int kMenuModes = 6;
@@ -437,6 +440,10 @@ inline SDL_Rect menu_quick_board_pill(int col) {
 }
 
 inline SDL_Rect menu_bottom_rect(int i) { return {i == 0 ? 40 : 286, 626, 234, 50}; }
+
+// Botón «continuar» (solo se dibuja si hay una partida a medias guardada):
+// ocupa la línea de la pista de pie, encima del pie de página.
+inline SDL_Rect menu_continue_rect() { return {120, 679, 320, 30}; }
 
 // --- Geometría de la pantalla PARTIDA -------------------------------------------
 inline SDL_Rect playing_icon_rect(int i) { return {424 + i * 52, 24, 44, 44}; }
@@ -510,8 +517,8 @@ inline SDL_Rect help_icon_rect() { return {40, 24, 44, 44}; }
 inline constexpr int kHelpCardX = 40;
 inline constexpr int kHelpCardW = 480;
 inline constexpr int kHelpCardY0 = 108;
-inline constexpr int kHelpCardH = 112;
-inline constexpr int kHelpCardGap = 14;
+inline constexpr int kHelpCardH = 116;
+inline constexpr int kHelpCardGap = 10;
 inline constexpr int kHelpCards = 4;
 inline SDL_Rect help_card_rect(int i) {
     return {kHelpCardX, kHelpCardY0 + i * (kHelpCardH + kHelpCardGap), kHelpCardW, kHelpCardH};
@@ -535,7 +542,7 @@ inline SDL_Rect settings_back_rect() { return {40, 640, 230, 52}; }
 inline SDL_Rect settings_reset_rect() { return {290, 640, 210, 52}; }
 
 // --- Hover por pantalla -------------------------------------------------------------
-inline int hover_id_at(Screen screen, int n, int x, int y) {
+inline int hover_id_at(Screen screen, int n, int x, int y, bool can_continue = false) {
     const auto in = [x, y](const SDL_Rect& r) {
         return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
     };
@@ -567,6 +574,7 @@ inline int hover_id_at(Screen screen, int n, int x, int y) {
             }
             if (in(menu_bottom_rect(0))) return kHoverSettings;
             if (in(menu_bottom_rect(1))) return kHoverStats;
+            if (can_continue && in(menu_continue_rect())) return kHoverContinue;
             return kHoverNone;
         }
         case Screen::Playing: {
