@@ -74,14 +74,28 @@ inline constexpr Palette kPaletteRetro{
     {6, 14, 9, 255},
     true};
 
+// ALTO CONTRASTE: negro y blanco con el par azul/ámbar, que se distingue
+// incluso con daltonismo, y sin medios tonos: para baja visión o mucha luz.
+inline constexpr Palette kPaletteContrast{
+    {0, 0, 0, 255},     {8, 8, 12, 255},
+    {30, 30, 44, 255},  {44, 36, 12, 255}, {12, 36, 44, 255},
+    {14, 14, 18, 255},  {28, 28, 36, 255}, {236, 236, 244, 255},
+    {255, 255, 255, 255}, {196, 200, 214, 255},
+    {255, 214, 102, 255}, {76, 201, 240, 255},
+    {255, 214, 102, 255}, {76, 201, 240, 255}, {255, 255, 255, 255},
+    {0, 0, 0, 255},
+    false};
+
 inline constexpr int kThemeDark = 0;
 inline constexpr int kThemeLight = 1;
 inline constexpr int kThemeRetro = 2;
-inline constexpr int kThemeCount = 3;
+inline constexpr int kThemeContrast = 3;
+inline constexpr int kThemeCount = 4;
 
 inline Palette palette_for(int theme_index) {
     if (theme_index == kThemeLight) return kPaletteLight;
     if (theme_index == kThemeRetro) return kPaletteRetro;
+    if (theme_index == kThemeContrast) return kPaletteContrast;
     return kPaletteDark;
 }
 
@@ -103,7 +117,7 @@ inline SDL_Color lighten(SDL_Color c, float t) {
 
 // --- Ajustes (configuración gráfica) ------------------------------------------
 struct Settings {
-    int theme = kThemeDark;   // 0 oscuro, 1 claro, 2 retro
+    int theme = kThemeDark;   // 0 oscuro, 1 claro, 2 retro, 3 alto contraste
     bool background = true;   // fondo animado (halos + partículas)
     bool animations = true;   // animaciones de fichas, botones y pantallas
     int quality = 1;          // 0 = normal (1x), 1 = alta (2x supersampling)
@@ -197,7 +211,7 @@ inline constexpr int kHoverStatsBack = -140;
 inline constexpr int kHoverSettingsBack = -141;
 inline constexpr int kHoverHelpBack = -142;
 inline constexpr int kHoverQuickLevel = -150;   // +0..2
-inline constexpr int kHoverQuickTheme = -160;   // +0..2
+inline constexpr int kHoverQuickTheme = -160;   // +0..3 (4 temas)
 inline constexpr int kHoverQuickBoard = -170;   // +0..3
 inline constexpr int kHoverSetRow = -180;       // +0..7 (fila de ajustes), columna 0..2
 inline constexpr int kHoverQuickBase = -150;
@@ -386,6 +400,15 @@ inline SDL_Rect menu_bottom_rect(int i) { return {i == 0 ? 40 : 286, 626, 234, 5
 inline SDL_Rect playing_icon_rect(int i) { return {424 + i * 52, 24, 44, 44}; }
 inline SDL_Rect playing_pause_rect() { return {320, 24, 44, 44}; }
 inline SDL_Rect language_icon_rect() { return {372, 24, 44, 44}; }
+inline SDL_Rect menu_quick_theme_pill(int col) {
+    // La fila de tema tiene 4 opciones (oscuro, claro, retro y alto contraste).
+    const int w = 68;
+    const int gap = 8;
+    const int right = 504;
+    const int x = right - (4 * w + 3 * gap) + col * (w + gap);
+    return {x, kMenuQuickRowY0 + kMenuQuickRowH, w, 34};
+}
+
 inline constexpr int kPlayingTitleX = 40;
 inline constexpr int kPlayingTitleY = 34;
 inline constexpr int kPlayingChipsY = 104;
@@ -481,10 +504,11 @@ inline int hover_id_at(Screen screen, int n, int x, int y) {
             if (in({372, 24, 44, 44})) return kHoverLanguage;
             if (in({424, 24, 44, 44})) return kHoverSound;
             if (in({476, 24, 44, 44})) return kHoverGear;
-            for (int row = 0; row < 2; ++row) {
-                for (int col = 0; col < 3; ++col) {
-                    if (in(menu_quick_pill(row, col))) return kHoverQuickBase - row * 10 - col;
-                }
+            for (int col = 0; col < 3; ++col) {
+                if (in(menu_quick_pill(0, col))) return kHoverQuickLevel - col;
+            }
+            for (int col = 0; col < 4; ++col) {
+                if (in(menu_quick_theme_pill(col))) return kHoverQuickTheme - col;
             }
             for (int col = 0; col < 4; ++col) {
                 if (in(menu_quick_board_pill(col))) return kHoverQuickBoard - col;
@@ -538,7 +562,7 @@ inline int hover_id_at(Screen screen, int n, int x, int y) {
         }
         case Screen::Settings: {
             if (in(settings_back_rect())) return kHoverSettingsBack;
-            const int counts[kSettingsRows] = {3, 2, 2, 2, 2, 2, 3, 3, 2};
+            const int counts[kSettingsRows] = {4, 2, 2, 2, 2, 2, 3, 3, 2};
             for (int row = 0; row < kSettingsRows; ++row) {
                 for (int col = 0; col < counts[row]; ++col) {
                     if (in(settings_pill(row, col, counts[row]))) {

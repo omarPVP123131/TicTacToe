@@ -114,6 +114,42 @@ std::string state_signature(const app::App& app) {
            std::to_string(app.history.entries().size());
 }
 
+// Espejo accesible: una frase corta con el estado del juego, para el
+// aria-live del HTML (un lector de pantalla no puede leer el canvas). Se
+// recalcula en cada frame y solo se manda al DOM cuando cambia de texto.
+std::string accessible_status(const app::App& app) {
+    const ui::UiState& ui = app.ui;
+    switch (ui.screen) {
+        case ui::Screen::Menu: return i18n::t("a11y.menu");
+        case ui::Screen::Help: return i18n::t("help.title");
+        case ui::Screen::Stats: return i18n::t("stats.title");
+        case ui::Screen::Settings: return i18n::t("settings.title");
+        case ui::Screen::Replay: return i18n::t("replay.title");
+        case ui::Screen::Result: {
+            std::string s = i18n::t("a11y.result");
+            const domain::State st = app.game.state();
+            if (st == domain::State::XWins) s += i18n::t("result.x_wins");
+            else if (st == domain::State::OWins) s += i18n::t("result.o_wins");
+            else if (st == domain::State::Draw) s += i18n::t("result.draw");
+            else s += i18n::t("result.in_progress");
+            s += std::to_string(app.game.history().size());
+            s += i18n::t("a11y.moves");
+            return s;
+        }
+        case ui::Screen::Playing: {
+            std::string s = i18n::t("a11y.turn");
+            s += (app.game.turn() == domain::PLAYER_X) ? "X" : "O";
+            if (ui.last_move_cell >= 0) {
+                s += i18n::t("a11y.last");
+                s += std::to_string(ui.last_move_cell + 1);
+            }
+            if (ui.paused) s += std::string(" · ") + i18n::t("a11y.paused");
+            return s;
+        }
+    }
+    return std::string();
+}
+
 // Sincroniza el HTML de la página (título, pista, pie, lang) con el idioma
 // activo del juego. shell.html define window.TTT_setLang.
 void sync_dom_language() {
@@ -158,6 +194,23 @@ void game_loop() {
 
     present(g_ss);
     SDL_RenderPresent(g_renderer);
+
+    // Marca del primer frame presentado: la lee tools/medir_web.py para
+    // medir cuánto tarda la página en enseñar algo.
+    static bool first_frame_done = false;
+    if (!first_frame_done) {
+        first_frame_done = true;
+        EM_ASM({ window.TTT_first_frame_ms = performance.now(); });
+    }
+
+    // Espejo accesible (aria-live): se envía al DOM solo cuando cambia.
+    static std::string last_status;
+    const std::string status = accessible_status(g_app);
+    if (status != last_status) {
+        last_status = status;
+        EM_ASM({ if (window.TTT_setStatus) window.TTT_setStatus(UTF8ToString($0)); },
+               last_status.c_str());
+    }
 
     // Vigilante de rendimiento: con la calidad ALTA, si los frames tardan
     // demasiado (GPU modesta, o WebGL emulado por software) se baja a calidad

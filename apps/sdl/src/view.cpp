@@ -678,9 +678,10 @@ void draw_menu(Canvas& cv, const ui::UiState& ui, const Palette& p) {
         cv.text(i18n::t("menu.theme"), 64.0f,
                 centered_y(static_cast<float>(ui::menu_quick_row_y(1)), 36.0f, 11.0f), 11.0f,
                 p.text_dim, gfx::kLeft, 0.8f);
-        const char* themes[3] = {i18n::t("theme.dark"), i18n::t("theme.light"), i18n::t("theme.retro")};
-        for (int c = 0; c < 3; ++c) {
-            const SDL_Rect r = ui::menu_quick_pill(1, c);
+        const char* themes[4] = {i18n::t("theme.dark"),  i18n::t("theme.light"),
+                                 i18n::t("theme.retro"), i18n::t("theme.contrast")};
+        for (int c = 0; c < 4; ++c) {
+            const SDL_Rect r = ui::menu_quick_theme_pill(c);
             const int hid = ui::kHoverQuickTheme - c;
             draw_button(cv, r, themes[c], BtnKind::Pill, ui, ui.hover == hid, ui::is_pressed(ui, hid),
                         ui.settings.theme == c, Icon::Grid, false, p);
@@ -1137,12 +1138,14 @@ void draw_settings(Canvas& cv, const ui::UiState& ui, const Palette& p) {
 
     struct Row {
         const char* label;
-        const char* options[3];
+        const char* options[4];
         int count;
     };
     const Row rows[ui::kSettingsRows] = {
         {i18n::t("settings.theme"),
-         {i18n::t("theme.dark"), i18n::t("theme.light"), i18n::t("theme.retro")}, 3},
+         {i18n::t("theme.dark"), i18n::t("theme.light"), i18n::t("theme.retro"),
+          i18n::t("theme.contrast")},
+         4},
         {i18n::t("settings.background"), {i18n::t("settings.animated"), i18n::t("settings.static"), ""}, 2},
         {i18n::t("settings.animations"), {i18n::t("common.on"), i18n::t("common.off"), ""}, 2},
         {i18n::t("settings.quality"), {i18n::t("level.normal"), i18n::t("settings.high"), ""}, 2},

@@ -203,6 +203,14 @@ async def run(url: str, captures: str | None, compare: str | None, update: bool)
         assert manifest["display"] == "standalone", f"display del manifest: {manifest['display']!r}"
         checks += 1
 
+        # PWA: el botón «Instalar app» existe en la página (se muestra cuando
+        # el navegador ofrece beforeinstallprompt; si no, queda oculto).
+        install_btn = await page.evaluate(
+            "() => { const b = document.getElementById('ttt-install'); return b ? b.tagName : null; }"
+        )
+        assert install_btn == "BUTTON", f"falta el botón Instalar de la PWA: {install_btn!r}"
+        checks += 1
+
         # PWA: service worker registrado y activo (es lo que da el modo sin
         # conexión y la instalación en el móvil).
         sw = await page.evaluate(
@@ -245,6 +253,11 @@ async def run(url: str, captures: str | None, compare: str | None, update: bool)
         assert " m=" in hist, f"la entrada del historial no guarda jugadas: {hist!r}"
         checks += 1
 
+        # Espejo accesible: el aria-live del HTML anuncia el resultado.
+        live = await page.evaluate("() => document.getElementById('ttt-live').textContent")
+        assert live.startswith("Resultado:"), f"espejo accesible en español: {live!r}"
+        checks += 1
+
         # «L» cambia el idioma en caliente y el HTML acompaña al canvas.
         await page.keyboard.press("l")
         await page.wait_for_timeout(900)
@@ -253,6 +266,9 @@ async def run(url: str, captures: str | None, compare: str | None, update: bool)
         )
         assert lang["lang"] == "en", f"idioma del HTML: {lang['lang']}"
         assert lang["hint"].startswith("Click"), f"pista en inglés: {lang['hint']!r}"
+        checks += 1
+        live_en = await page.evaluate("() => document.getElementById('ttt-live').textContent")
+        assert live_en.startswith("Result:"), f"espejo accesible en inglés: {live_en!r}"
         checks += 1
         if captures:
             await shot(page, captures, "web-result-en.png")

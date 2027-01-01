@@ -48,6 +48,33 @@
             outline: none;
         }
         footer { margin-top: 16px; font-size: 0.75rem; color: #5b6478; text-align: center; }
+        /* Botón «Instalar app» (PWA): solo aparece si el navegador ofrece la
+           instalación (evento beforeinstallprompt). */
+        #ttt-install {
+            margin-top: 12px;
+            padding: 8px 18px;
+            border: 0;
+            border-radius: 8px;
+            background: #a78bfa;
+            color: #10121c;
+            font: inherit;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        #ttt-install[hidden] { display: none; }
+        /* Espejo accesible: el canvas no lo lee un lector de pantalla, así que
+           el estado del juego se escribe aquí, en un nodo solo para ellos. */
+        .sr-only {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            margin: -1px;
+            padding: 0;
+            overflow: hidden;
+            clip: rect(0 0 0 0);
+            white-space: nowrap;
+            border: 0;
+        }
         /* Movimiento reducido: la página no anima nada (el canvas lo gestiona
            el propio juego, que también lo detecta). */
         @media (prefers-reduced-motion: reduce) {
@@ -63,6 +90,11 @@
         <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
     </div>
     <footer id="ttt-footer">Compilado a WebAssembly con Emscripten · C++17</footer>
+    <button id="ttt-install" type="button" hidden>Instalar aplicación</button>
+    <!-- Espejo accesible: el juego (C++) escribe aquí una frase corta con el
+         turno, la última jugada y el resultado; role=status + aria-live la
+         anuncian en cuanto cambia, sin robar el foco. -->
+    <div id="ttt-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
     <script>
         // Textos de la página (el juego dibuja lo suyo en el canvas, pero el
         // título, la pista y el pie viven en HTML). El frontend C++ llama a
@@ -78,6 +110,8 @@
             document.getElementById('ttt-footer').textContent = en
                 ? 'Compiled to WebAssembly with Emscripten · C++17'
                 : 'Compilado a WebAssembly con Emscripten · C++17';
+            var b = document.getElementById('ttt-install');
+            if (b) b.textContent = en ? 'Install app' : 'Instalar aplicación';
         };
         // Idioma inicial por defecto (español) hasta que el juego arranca.
         window.TTT_setLang(0);
@@ -126,6 +160,43 @@
             window.TTT_touch = false;
         }
         window.TTT_e2e = /(\?|&)e2e=1/.test(location.search);
+        // Espejo accesible: el frontend C++ llama a TTT_setStatus con una
+        // frase corta (turno, última jugada, resultado) cuando cambia.
+        window.TTT_setStatus = function (text) {
+            var el = document.getElementById('ttt-live');
+            if (el && el.textContent !== text) el.textContent = text;
+        };
+        // PWA: botón «Instalar app». El navegador solo ofrece la instalación
+        // (beforeinstallprompt) si la página cumple los requisitos de PWA; si
+        // no, el botón se queda oculto y no estorba.
+        var tttInstallPrompt = null;
+        window.addEventListener('beforeinstallprompt', function (ev) {
+            ev.preventDefault();
+            tttInstallPrompt = ev;
+            var b = document.getElementById('ttt-install');
+            if (b) b.hidden = false;
+        });
+        window.addEventListener('appinstalled', function () {
+            tttInstallPrompt = null;
+            var b = document.getElementById('ttt-install');
+            if (b) b.hidden = true;
+        });
+        (function () {
+            var b = document.getElementById('ttt-install');
+            if (!b) return;
+            b.addEventListener('click', function () {
+                if (!tttInstallPrompt) return;
+                var p = tttInstallPrompt;
+                tttInstallPrompt = null;
+                b.hidden = true;
+                try {
+                    p.prompt();
+                    if (p.userChoice && p.userChoice.catch) {
+                        p.userChoice.catch(function () {});
+                    }
+                } catch (e) { /* sin prompt: se ignora */ }
+            });
+        })();
         // El canvas es el que está en el DOM: se le pasa a Emscripten antes de
         // que se cargue el módulo (si no, Module.canvas queda vacío).
         var Module = { canvas: document.getElementById('canvas') };

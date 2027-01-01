@@ -760,7 +760,7 @@ int App::hover_focus_next(int delta) {
             ids = {ui::kHoverVsAi, ui::kHoverTwoPlayers, ui::kHoverOnline, ui::kHoverDaily,
                    ui::kHoverSpectator};
             for (int c = 0; c < 3; ++c) ids.push_back(ui::kHoverQuickLevel - c);
-            for (int c = 0; c < 3; ++c) ids.push_back(ui::kHoverQuickTheme - c);
+            for (int c = 0; c < 4; ++c) ids.push_back(ui::kHoverQuickTheme - c);
             for (int c = 0; c < 4; ++c) ids.push_back(ui::kHoverQuickBoard - c);
             ids.push_back(ui::kHoverHelp);
             ids.push_back(ui::kHoverSound);
@@ -788,7 +788,7 @@ int App::hover_focus_next(int delta) {
             ids = {ui::kHoverHelpBack};
             break;
         case ui::Screen::Settings: {
-            const int counts[ui::kSettingsRows] = {3, 2, 2, 2, 2, 2, 3, 3, 2};
+            const int counts[ui::kSettingsRows] = {4, 2, 2, 2, 2, 2, 3, 3, 2};
             for (int row = 0; row < ui::kSettingsRows; ++row) {
                 for (int col = 0; col < counts[row]; ++col) {
                     if (row == 7 && 3 + col > ui.settings.side) continue;  // K > N: no aplica
@@ -839,7 +839,7 @@ void App::activate_hover(std::uint32_t now) {
                 engine.set_level(level_from_index(ui.level_index));
                 save_settings();
                 sfx.play(sound::click());
-            } else if (h >= ui::kHoverQuickTheme - 2 && h <= ui::kHoverQuickTheme) {
+            } else if (h >= ui::kHoverQuickTheme - 3 && h <= ui::kHoverQuickTheme) {
                 ui.settings.theme = ui::kHoverQuickTheme - h;
                 save_settings();
                 sfx.play(sound::click());
@@ -895,7 +895,7 @@ void App::activate_hover(std::uint32_t now) {
                 break;
             }
             const int code = ui::kHoverSetBase - h;  // fila*10 + columna
-            if (code >= 0 && code / 10 < ui::kSettingsRows && code % 10 < 3) {
+            if (code >= 0 && code / 10 < ui::kSettingsRows && code % 10 < 4) {
                 apply_setting_row(code / 10, code % 10);
             }
             break;
