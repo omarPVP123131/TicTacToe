@@ -14,6 +14,13 @@ project(tresenraya_web LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_compile_options(-Wall -Wextra -Wpedantic)
+# En la web todo se optimiza para tamaño (-Oz), también las librerías: el
+# wasm se descarga entero antes del primer fotograma y el juego no necesita
+# -O3 (la IA tarda milisegundos). La última opción -O de la línea manda, así
+# que esto manda sobre el -O3 de CMAKE_BUILD_TYPE=Release.
+if(EMSCRIPTEN)
+    add_compile_options(-Oz)
+endif()
 
 # --- Librerías de dominio (mismas que el resto del proyecto) -----------------
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../libs/domain ${CMAKE_BINARY_DIR}/libs/domain)
@@ -108,10 +115,16 @@ if(EMSCRIPTEN)
     set_target_properties(tresenraya_web PROPERTIES OUTPUT_NAME "index" SUFFIX ".html")
     # EM_ASM() sin argumentos variádicos avisa en C++17 (-Wvariadic-macro-arguments-omitted)
     # y usa identificadores con '$' que clang marca con -Wpedantic.
-    target_compile_options(tresenraya_web PRIVATE -O2 -Wno-dollar-in-identifier-extension
+    # -Oz: el juego es pequeño y el coste de la IA es de milisegundos; en la
+    # web lo que se nota es el tamaño de la descarga (el wasm se baja entero
+    # antes del primer fotograma). Con -Oz el wasm pesa ~un 40 % menos que con
+    # -O2 y el primer fotograma sale antes; tools/web_perf.py lo mide.
+    target_compile_options(tresenraya_web PRIVATE -Oz -Wno-dollar-in-identifier-extension
                                                        -Wno-variadic-macro-arguments-omitted)
     target_link_options(tresenraya_web PRIVATE
         -sASSERTIONS=0
+        # Solo navegador: fuera el código de worker y node (el juego no los usa).
+        -sENVIRONMENT=web
         --shell-file=${CMAKE_CURRENT_SOURCE_DIR}/shell.html
         -sALLOW_MEMORY_GROWTH=1
         # Module.FS se usa desde EM_ASM (persistencia en localStorage): sin
