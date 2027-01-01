@@ -283,6 +283,7 @@ struct UiState {
     // --- Compartir resultado (reto/puzle diario) ---
     bool share_open = false;     // panel de compartir abierto
     bool share_copied = false;   // ¿se pudo copiar al portapapeles?
+    bool share_sheet = false;    // ¿se abrió el menú de compartir del sistema? (web)
     std::string share_text;      // texto con emojis para pegar
     std::vector<std::string> share_lines;  // líneas ASCII que se dibujan
 

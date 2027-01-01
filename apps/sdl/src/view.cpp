@@ -1082,8 +1082,10 @@ void draw_share(Canvas& cv, const ui::UiState& ui, const Palette& p) {
         y += 30.0f;
     }
     cv.quad(cx + 40.0f, cy + 196.0f, cw - 80.0f, 1.0f, ui::with_alpha(p.border, 150));
-    cv.text(i18n::t(ui.share_copied ? "share.copied" : "share.manual"), mid, cy + 222.0f, 10.0f,
-            ui.share_copied ? p.accent2 : p.text_dim, gfx::kCenter, 1.2f);
+    const bool sent = ui.share_sheet || ui.share_copied;
+    cv.text(i18n::t(ui.share_sheet ? "share.sent"
+                                  : (ui.share_copied ? "share.copied" : "share.manual")),
+            mid, cy + 222.0f, 10.0f, sent ? p.accent2 : p.text_dim, gfx::kCenter, 1.2f);
 
     draw_button(cv, ui::share_close_rect(), i18n::t("share.close"), BtnKind::Primary, ui,
                 ui.hover == ui::kHoverShareClose, ui::is_pressed(ui, ui::kHoverShareClose), false,

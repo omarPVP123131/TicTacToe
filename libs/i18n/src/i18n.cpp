@@ -213,6 +213,7 @@ const Entry kTable[] = {
     {"share.moves", " JUGADAS", " MOVES"},
     {"share.level", "  ·  IA ", "  ·  AI "},
     {"share.copied", "COPIADO AL PORTAPAPELES", "COPIED TO CLIPBOARD"},
+    {"share.sent", "ENVIADO AL SISTEMA", "SHARED WITH THE SYSTEM"},
     {"share.manual", "TEXTO PARA COPIAR", "TEXT TO COPY"},
     {"share.close", "CERRAR", "CLOSE"},
     {"share.hint", "C: COMPARTIR RESULTADO", "C: SHARE RESULT"},

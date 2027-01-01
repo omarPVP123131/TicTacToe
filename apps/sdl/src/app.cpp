@@ -767,21 +767,46 @@ void App::share_result(std::uint32_t now) {
     ui.share_text = line1 + "\n" + line2 + "\n" + seq_emoji;
     ui.share_open = true;
     ui.share_copied = false;
+    ui.share_sheet = false;
 #ifdef __EMSCRIPTEN__
-    // En el navegador el portapapeles es asíncrono y puede pedir permiso: se
-    // intenta y, si no se puede, el texto se ve en el panel para copiarlo.
-    EM_ASM(
+    // En el navegador el portapapeles es asíncrono y puede pedir permiso. Si
+    // existe el menú de compartir del sistema (navigator.share, típico en
+    // móvil) se usa ese, que es lo que la gente espera; si no, o si el usuario
+    // lo cancela, se cae al portapapeles. El texto siempre se ve en el panel
+    // para copiarlo a mano si todo falla.
+    const int sheet = EM_ASM_INT(
         {
             try {
+                var text = UTF8ToString($0);
+                if (navigator.share) {
+                    var data = { text: text };
+                    if (!navigator.canShare || navigator.canShare(data)) {
+                        navigator.share(data).then(
+                            function () { window.TTT_share_ok = 1; },
+                            function () {
+                                // Cancelado o sin permiso: se intenta copiar.
+                                try {
+                                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                                        navigator.clipboard.writeText(text).then(
+                                            function () { window.TTT_clipboard_ok = 1; },
+                                            function () { window.TTT_clipboard_ok = 0; });
+                                    }
+                                } catch (e) { /* sin portapapeles: se ignora */ }
+                            });
+                        return 1;
+                    }
+                }
                 if (navigator.clipboard && navigator.clipboard.writeText) {
-                    navigator.clipboard.writeText(UTF8ToString($0)).then(
+                    navigator.clipboard.writeText(text).then(
                         function () { window.TTT_clipboard_ok = 1; },
                         function () { window.TTT_clipboard_ok = 0; });
                 }
-            } catch (e) { /* sin portapapeles: se ignora */ }
+            } catch (e) { /* sin compartir ni portapapeles: se ignora */ }
+            return 0;
         },
         ui.share_text.c_str());
-    ui.share_copied = true;
+    ui.share_sheet = (sheet != 0);
+    ui.share_copied = !ui.share_sheet;
 #else
     ui.share_copied = SDL_SetClipboardText(ui.share_text.c_str()) == 0;
 #endif
