@@ -12,6 +12,9 @@ Salidas (en apps/web/pwa/):
   icon-maskable-512.png   icono "maskable" 512×512 (fondo a sangre, logo al
                           60 % para que quepa en la zona segura del círculo)
   apple-touch-icon.png    180×180 a sangre (iOS pone su propia máscara)
+y en apps/sdl/:
+  tresenraya.png          256×256 para el .desktop de Linux (Icon=tresenraya;
+                          se instala en share/icons/hicolor/256x256/apps)
 
 Uso:  python3 tools/make_icons.py
 Solo depende de Pillow (pip install pillow). Es determinista: mismos bytes
@@ -23,6 +26,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
 
 OUT = Path(__file__).resolve().parent.parent / "apps" / "web" / "pwa"
+OUT_SDL = Path(__file__).resolve().parent.parent / "apps" / "sdl"
 SS = 4  # supermuestreo: se dibuja a 4× y se reduce
 
 # Paleta del tema oscuro (apps/sdl/src/ui.hpp, kPaletteDark).
@@ -120,7 +124,13 @@ def main():
     logo(180, bg=(BG_TOP, BG_BOTTOM), tile_frac=0.72, ring=False).save(
         OUT / "apple-touch-icon.png", optimize=True)
 
-    for p in sorted(OUT.glob("*.png")):
+    # Icono de escritorio Linux: el .desktop lo pide como «tresenraya» y se
+    # instala en share/icons/hicolor/256x256/apps/tresenraya.png.
+    OUT_SDL.mkdir(parents=True, exist_ok=True)
+    logo(256, bg=(BG_TOP, BG_BOTTOM), tile_frac=0.72, ring=False).save(
+        OUT_SDL / "tresenraya.png", optimize=True)
+
+    for p in sorted(list(OUT.glob("*.png")) + list(OUT_SDL.glob("tresenraya.png"))):
         print(f"{p.name:24s} {p.stat().st_size:6d} bytes")
 
 

@@ -58,6 +58,13 @@ install(TARGETS tresenraya_console RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 # sin él se instala únicamente la consola, sin romper `cmake --install`.
 if(TARGET tresenraya_sdl)
     install(TARGETS tresenraya_sdl RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    # Entrada del menú e icono para escritorios Linux (rutas del estándar
+    # freedesktop: share/applications y share/icons/hicolor/...). El .desktop
+    # trae Exec=tresenraya_sdl: se instala tal cual en el sistema o lo
+    # reescribe packaging/instalar.sh para una instalación de usuario.
+    install(FILES apps/sdl/tresenraya.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+    install(FILES apps/sdl/tresenraya.png
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps)
 endif()
 install(FILES README.md PLAN.md CHANGELOG.md CONTRIBUTING.md LICENSE
               docs/ARQUITECTURA.md docs/GUIAS.md

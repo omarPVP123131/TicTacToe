@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Tres en Raya
+GenericName=Tres en raya
+GenericName[es]=Tres en raya
+Comment=Tres en raya contra la IA, dos jugadores, en red local o el reto diario
+Comment[es]=Tres en raya contra la IA, dos jugadores, en red local o el reto diario
+Exec=tresenraya_sdl
+Icon=tresenraya
+Terminal=false
+Categories=Game;BoardGame;
+Keywords=tresenraya;tictactoe;juego;game;
+StartupNotify=true

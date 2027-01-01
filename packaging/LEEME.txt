@@ -1,0 +1,35 @@
+TRES EN RAYA — paquete Linux x86_64
+===================================
+
+Qué hay aquí
+  tresenraya_sdl        El juego (necesita un escritorio con X11/Wayland y
+                        las librerías X11/audio del sistema; no arrastra
+                        SDL2 ni libstdc++).
+  tresenraya_console    La versión de consola, sin ventanas.
+  instalar.sh           Instala el juego para tu usuario (sin root).
+  share/                La entrada del menú (.desktop) y el icono.
+  doc/                  Documentación (README, PLAN, CHANGELOG, guías...).
+
+Instalar (recomendado)
+  ./instalar.sh
+  Copia el binario a ~/.local/bin, la entrada del menú a
+  ~/.local/share/applications y el icono a ~/.local/share/icons, y reescribe
+  el Exec del .desktop con la ruta absoluta. Después, «Tres en Raya» aparece
+  en el menú de aplicaciones. También puedes instalar en otra raíz:
+  ./instalar.sh /ruta/a/otra/carpeta
+
+Probar sin instalar
+  ./tresenraya_sdl
+  (o bien: ./tresenraya_console)
+
+Desinstalar
+  Borra los tres archivos que indica el script al terminar:
+    ~/.local/bin/tresenraya_sdl
+    ~/.local/share/applications/tresenraya.desktop
+    ~/.local/share/icons/hicolor/256x256/apps/tresenraya.png
+
+Portabilidad
+  Compilado en Ubuntu 22.04 (glibc 2.35): corre en Ubuntu 22.04 o posterior,
+  Debian 12 o posterior, Fedora 36 o posterior y similares. El binario es
+  estático en libstdc++/libgcc; en tiempo de ejecución solo pide glibc y las
+  librerías de X11/audio del sistema.

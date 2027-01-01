@@ -16,6 +16,7 @@
 # ============================================================================
 set -euo pipefail
 
+ROOT="$PWD"
 VERSION="${VERSION:-2.4.0}"
 DIR="tresenraya-${VERSION}-linux-x86_64"
 SDL2_VERSION="release-2.30.9"
@@ -55,16 +56,33 @@ cmake --build build -j "$JOBS"
 SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software SDL_AUDIODRIVER=dummy \
     ctest --test-dir build --output-on-failure
 
-# --- Empaquetar: binarios + documentación -----------------------------------
+# --- Empaquetar: binarios + documentación + entrada de escritorio -----------
 rm -rf "paquete/$DIR"
 cmake --install build --prefix "paquete/$DIR"
 cd "paquete/$DIR"
 mv bin/tresenraya_sdl bin/tresenraya_console .
 rmdir bin
 mv share/tresenraya doc
-rmdir share
+# share/ se queda con applications/tresenraya.desktop e icons/hicolor/...:
+# la entrada del menú y el icono viajan dentro del paquete.
+cp "$ROOT/packaging/instalar.sh" .
+cp "$ROOT/packaging/LEEME.txt" .
+chmod +x instalar.sh
 strip --strip-all tresenraya_sdl tresenraya_console
 cd ../..
+
+# Probar el instalador de usuario (sin root) en un HOME de juguete: tiene que
+# copiar el binario, la entrada y el icono, y reescribir el Exec con la ruta
+# absoluta del binario instalado.
+rm -rf /tmp/home-falso
+mkdir -p /tmp/home-falso
+HOME=/tmp/home-falso "paquete/$DIR/instalar.sh" > /tmp/instalar.log
+test -x /tmp/home-falso/.local/bin/tresenraya_sdl
+test -s /tmp/home-falso/.local/share/icons/hicolor/256x256/apps/tresenraya.png
+grep -q "^Exec=/tmp/home-falso/.local/bin/tresenraya_sdl$" \
+    /tmp/home-falso/.local/share/applications/tresenraya.desktop
+grep -q "^Icon=tresenraya$" /tmp/home-falso/.local/share/applications/tresenraya.desktop
+echo "Instalador de usuario: OK"
 tar czf "${DIR}.tar.gz" -C paquete "$DIR"
 sha256sum "${DIR}.tar.gz" > "${DIR}.tar.gz.sha256"
 ls -la "${DIR}.tar.gz"*
