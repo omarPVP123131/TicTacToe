@@ -135,6 +135,28 @@ int main() {
     CHECK(total == 1, "una partida registrada en el historial");
     CHECK(!app.ui.recent.empty(), "lista de últimas partidas rellenada");
     CHECK(std::ifstream(hist_path).good(), "historial.txt guardado en disco");
+    // Página 2 de estadísticas: resumen por modo y calendario de 28 días.
+    CHECK(ui::hover_id_at(ui::Screen::Stats, 3, ui::stats_next_rect().x + 4,
+                          ui::stats_next_rect().y + 4) == ui::kHoverStatsNext,
+          "la flecha de página está en la cabecera de estadísticas");
+    app.ui.hover = ui::kHoverStatsNext;
+    app.activate_hover(2050);
+    CHECK(app.ui.stats_page == 1, "la flecha abre la página 2");
+    CHECK(app.ui.mode_total[0] == 1, "la partida contra la IA cuenta en su modo");
+    CHECK(app.ui.mode_won[0] + app.ui.mode_lost[0] + app.ui.mode_draw[0] == 1,
+          "el modo IA reparte la partida entre ganadas, perdidas y empates");
+    CHECK(app.ui.mode_total[1] == 0 && app.ui.mode_total[2] == 0,
+          "reto diario y puzle siguen sin jugar");
+    CHECK(app.ui.streak_day[ui::kStatsCalendarDays - 1] != 0, "hoy sale en el calendario");
+    CHECK(app.ui.streak_day[0] == 0, "hace 28 días no se jugó nada");
+    // Con el teclado: las flechas llevan el foco a la flecha de página y
+    // Enter la activa (igual que cualquier otro botón).
+    app.ui.hover = ui::kHoverStatsNext;
+    SDL_Event enter2{};
+    enter2.type = SDL_KEYDOWN;
+    enter2.key.keysym.sym = SDLK_RETURN;
+    app.handle_event(enter2);
+    CHECK(app.ui.stats_page == 0, "Enter sobre la flecha devuelve a la página 1");
     app.back_from_overlay(2100);
     CHECK(app.ui.screen == ui::Screen::Result, "volver de estadísticas al resultado");
 

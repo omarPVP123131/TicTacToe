@@ -1101,26 +1101,9 @@ void draw_share(Canvas& cv, const ui::UiState& ui, const Palette& p) {
 }
 
 // --- Pantalla: ESTADÍSTICAS ----------------------------------------------------------------
-void draw_stats(Canvas& cv, const ui::UiState& ui, const Palette& p) {
-    cv.text_shadow(i18n::t("stats.title"), ui::kScreenWidth * 0.5f, 44.0f, 30.0f, p.accent,
-                   gfx::kCenter, 2.0f, 3.0f, 80);
-    cv.text_gradient(i18n::t("stats.title"), ui::kScreenWidth * 0.5f, 44.0f, 30.0f,
-                     ui::lighten(p.accent, 0.15f), p.accent2, gfx::kCenter);
-    cv.text(i18n::t("stats.subtitle"), ui::kScreenWidth * 0.5f, 86.0f, 10.5f, p.text_dim,
-            gfx::kCenter, 1.4f);
-
-    // Tarjeta con las tres filas de niveles.
-    const SDL_Rect card{40, ui::kStatsCardY, 480, ui::kStatsCardH};
-    const float cx = static_cast<float>(card.x);
-    const float cy = static_cast<float>(card.y);
-    const float cw = static_cast<float>(card.w);
-    const float ch = static_cast<float>(card.h);
-    cv.glow_round_rect(cx, cy, cw, ch, 24.0f, 12.0f, p.accent,
-                       static_cast<Uint8>(28 + 18 * wave(ui.anim_now, 2600.0f)));
-    cv.round_rect(cx, cy, cw, ch, 24.0f, ui::with_alpha(p.card, 215));
-    cv.round_rect_ring(cx, cy, cw, ch, 24.0f, 1.4f, ui::with_alpha(p.border, 210));
-    draw_edge_sheen(cv, cx, cy, cw, 24.0f, ui, p.accent2, 0.2f);
-
+// Página 1 de ESTADÍSTICAS: niveles, totales, reto y puzle de hoy, actividad de
+// los últimos 7 días y últimas partidas.
+void draw_stats_levels(Canvas& cv, const ui::UiState& ui, const Palette& p) {
     struct Row {
         const char* name;
         std::uint64_t w, l, d;
@@ -1294,6 +1277,120 @@ void draw_stats(Canvas& cv, const ui::UiState& ui, const Palette& p) {
         }
     }
 
+}
+
+// Página 2 de ESTADÍSTICAS: cuántas partidas de cada tipo y un calendario de
+// los últimos 28 días (4 semanas) para ver de un vistazo qué días se jugó.
+void draw_stats_modes(Canvas& cv, const ui::UiState& ui, const Palette& p) {
+    const float x0 = 56.0f;
+    const float right = 504.0f;
+    const float inner = right - x0;
+    cv.text(i18n::t("stats.by_mode"), x0, 136.0f, 9.0f, p.text_dim, gfx::kLeft, 1.4f);
+    const char* names[ui::kStatsModes] = {i18n::t("stats.mode_ai"), i18n::t("stats.mode_daily"),
+                                          i18n::t("stats.mode_puzzle")};
+    for (int i = 0; i < ui::kStatsModes; ++i) {
+        const float y = 158.0f + static_cast<float>(i) * 40.0f;
+        const int total = ui.mode_total[i];
+        cv.text(names[i], x0, y, 13.0f, p.text, gfx::kLeft, 0.9f);
+        cv.text(std::to_string(ui.mode_won[i]) + i18n::t("stats.w_short") + " " +
+                    std::to_string(ui.mode_lost[i]) + i18n::t("stats.l_short") + " " +
+                    std::to_string(ui.mode_draw[i]) + i18n::t("stats.d_short"),
+                right, y + 1.0f, 11.0f, p.text, gfx::kRight, 0.6f);
+        // Barra de victorias del modo.
+        const float bar_y = y + 20.0f;
+        cv.round_rect(x0, bar_y, inner, 7.0f, 3.5f, ui::with_alpha(p.bg_top, 200));
+        cv.round_rect_ring(x0, bar_y, inner, 7.0f, 3.5f, 1.0f, ui::with_alpha(p.border, 170));
+        if (total > 0) {
+            const float frac = static_cast<float>(ui.mode_won[i]) / static_cast<float>(total);
+            if (frac > 0.01f) {
+                cv.gradient_rect(x0, bar_y, std::max(7.0f, inner * frac), 7.0f, p.accent, p.accent2);
+            }
+        }
+        cv.text(std::to_string(total) +
+                    std::string(total == 1 ? i18n::t("stats.game_one") : i18n::t("stats.game_many")),
+                right, bar_y + 9.0f, 8.5f, p.text_dim, gfx::kRight, 0.5f);
+    }
+
+    // Calendario de 28 días: 4 filas de 7, de la semana más antigua a hoy.
+    cv.text(i18n::t("stats.calendar"), x0, 296.0f, 9.0f, p.text_dim, gfx::kLeft, 1.4f);
+    const float cw = 56.0f;
+    const float ch = 24.0f;
+    const float gap = 10.0f;
+    const float gx0 = 58.0f;
+    const float gy0 = 310.0f;
+    for (int i = 0; i < ui::kStatsCalendarDays; ++i) {
+        const int col = i % 7;
+        const int row = i / 7;
+        const float x = gx0 + static_cast<float>(col) * (cw + gap);
+        const float y = gy0 + static_cast<float>(row) * (ch + gap);
+        const int v = ui.streak_day[i];
+        cv.round_rect(x, y, cw, ch, 6.0f, ui::with_alpha(p.bg_top, 170));
+        if (v == 2) {
+            cv.gradient_rect(x, y, cw, ch, p.accent, p.accent2);
+        } else if (v == 1) {
+            cv.round_rect(x, y, cw, ch, 6.0f, ui::with_alpha(p.accent2, 120));
+        }
+        cv.round_rect_ring(x, y, cw, ch, 6.0f, 1.0f,
+                           ui::with_alpha(v == 0 ? p.border : p.accent2, v == 0 ? 150 : 200));
+        if (i == ui::kStatsCalendarDays - 1) {
+            cv.round_rect_ring(x, y, cw, ch, 6.0f, 1.3f, ui::with_alpha(p.text, 220));
+        }
+    }
+    // Leyenda.
+    const float ly = 450.0f;
+    struct Chip {
+        const char* label;
+        SDL_Color color;
+        bool ring;
+    };
+    const Chip chips[3] = {
+        {i18n::t("stats.cal_won"), p.accent, false},
+        {i18n::t("stats.cal_played"), ui::with_alpha(p.accent2, 150), false},
+        {i18n::t("stats.cal_none"), ui::with_alpha(p.bg_top, 200), true},
+    };
+    float lx = x0;
+    for (int i = 0; i < 3; ++i) {
+        cv.round_rect(lx, ly, 12.0f, 12.0f, 4.0f, chips[i].color);
+        if (chips[i].ring) {
+            cv.round_rect_ring(lx, ly, 12.0f, 12.0f, 4.0f, 1.0f, ui::with_alpha(p.border, 190));
+        }
+        cv.text(chips[i].label, lx + 17.0f, ly - 1.0f, 8.5f, p.text_dim, gfx::kLeft, 0.6f);
+        lx += 17.0f + font::text_width(chips[i].label, 8.5f, 0.6f) + 18.0f;
+    }
+}
+
+void draw_stats(Canvas& cv, const ui::UiState& ui, const Palette& p) {
+    cv.text_shadow(i18n::t("stats.title"), ui::kScreenWidth * 0.5f, 44.0f, 30.0f, p.accent,
+                   gfx::kCenter, 2.0f, 3.0f, 80);
+    cv.text_gradient(i18n::t("stats.title"), ui::kScreenWidth * 0.5f, 44.0f, 30.0f,
+                     ui::lighten(p.accent, 0.15f), p.accent2, gfx::kCenter);
+    cv.text(i18n::t(ui.stats_page == 1 ? "stats.subtitle2" : "stats.subtitle"),
+            ui::kScreenWidth * 0.5f, 86.0f, 10.5f, p.text_dim, gfx::kCenter, 1.4f);
+
+    // Tarjeta con las tres filas de niveles.
+    const SDL_Rect card{40, ui::kStatsCardY, 480, ui::kStatsCardH};
+    const float cx = static_cast<float>(card.x);
+    const float cy = static_cast<float>(card.y);
+    const float cw = static_cast<float>(card.w);
+    const float ch = static_cast<float>(card.h);
+    cv.glow_round_rect(cx, cy, cw, ch, 24.0f, 12.0f, p.accent,
+                       static_cast<Uint8>(28 + 18 * wave(ui.anim_now, 2600.0f)));
+    cv.round_rect(cx, cy, cw, ch, 24.0f, ui::with_alpha(p.card, 215));
+    cv.round_rect_ring(cx, cy, cw, ch, 24.0f, 1.4f, ui::with_alpha(p.border, 210));
+    draw_edge_sheen(cv, cx, cy, cw, 24.0f, ui, p.accent2, 0.2f);
+
+    if (ui.stats_page == 1) {
+        draw_stats_modes(cv, ui, p);
+    } else {
+        draw_stats_levels(cv, ui, p);
+    }
+
+    // Cambio de página: dos flechas en la cabecera (también con las teclas < >).
+    draw_button(cv, ui::stats_prev_rect(), "", BtnKind::Pill, ui, ui.hover == ui::kHoverStatsPrev,
+                ui::is_pressed(ui, ui::kHoverStatsPrev), false, Icon::Prev, true, p);
+    draw_button(cv, ui::stats_next_rect(), "", BtnKind::Pill, ui, ui.hover == ui::kHoverStatsNext,
+                ui::is_pressed(ui, ui::kHoverStatsNext), false, Icon::Next, true, p);
+
     draw_button(cv, ui::stats_back_rect(), i18n::t("stats.back"), BtnKind::Primary, ui,
                 ui.hover == ui::kHoverStatsBack, ui::is_pressed(ui, ui::kHoverStatsBack), false,
                 Icon::Back, true, p);
@@ -1304,8 +1401,9 @@ void draw_stats(Canvas& cv, const ui::UiState& ui, const Palette& p) {
                 i18n::t(armed ? "stats.clear_confirm" : "stats.clear"),
                 armed ? BtnKind::Primary : BtnKind::Secondary, ui, ui.hover == ui::kHoverStatsClear,
                 ui::is_pressed(ui, ui::kHoverStatsClear), false, Icon::Trash, true, p);
-    cv.text(i18n::t("stats.back_hint"), ui::kScreenWidth * 0.5f, 716.0f, 9.0f,
-            ui::with_alpha(p.text_dim, 180), gfx::kCenter, 1.0f);
+    cv.text(i18n::t(ui.stats_page == 1 ? "stats.page_hint" : "stats.back_hint"),
+            ui::kScreenWidth * 0.5f, 716.0f, 9.0f, ui::with_alpha(p.text_dim, 180), gfx::kCenter,
+            1.0f);
 }
 
 // --- Pantalla: CONFIGURACIÓN ------------------------------------------------------------------

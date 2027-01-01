@@ -376,6 +376,32 @@ void App::refresh_stats() {
         }
     }
 
+    // Página 2: resumen por modo (IA, reto diario, puzle) y calendario de 28 días.
+    for (int i = 0; i < ui::kStatsModes; ++i) {
+        ui.mode_total[i] = ui.mode_won[i] = ui.mode_lost[i] = ui.mode_draw[i] = 0;
+    }
+    for (const stats::GameResult& e : history.entries()) {
+        const int m = e.puzzle ? 2 : (e.daily ? 1 : 0);
+        ui.mode_total[m]++;
+        if (e.result == stats::Result::XWins) ui.mode_won[m]++;
+        else if (e.result == stats::Result::OWins) ui.mode_lost[m]++;
+        else ui.mode_draw[m]++;
+    }
+    std::string days[ui::kStatsCalendarDays];
+    std::string day = today;
+    for (int i = ui::kStatsCalendarDays - 1; i >= 0; --i) {
+        days[i] = day;
+        day = stats::prev_day(day);
+    }
+    for (int i = 0; i < ui::kStatsCalendarDays; ++i) ui.streak_day[i] = 0;
+    for (const stats::GameResult& e : history.entries()) {
+        for (int i = 0; i < ui::kStatsCalendarDays; ++i) {
+            if (days[i] != e.date) continue;
+            if (e.result == stats::Result::XWins) ui.streak_day[i] = 2;
+            else if (ui.streak_day[i] == 0) ui.streak_day[i] = 1;
+        }
+    }
+
     ui.recent.clear();
     ui.recent_index.clear();
     ui.recent_can_replay.clear();
@@ -669,6 +695,8 @@ void App::open_stats(std::uint32_t now) {
     ui.screen = ui::Screen::Stats;
     ui.screen_time = now;
     ui.hover = ui::kHoverNone;
+    ui.stats_page = 0;  // siempre se entra por la página de niveles
+    ui.confirm_clear = false;
     sfx.play(sound::click());
 }
 
@@ -1208,6 +1236,8 @@ int App::hover_focus_next(int delta) {
             for (int i = 0; i < static_cast<int>(ui.recent_index.size()) && i < 4; ++i) {
                 if (ui.recent_can_replay[i]) ids.push_back(ui::kHoverRecentBase - i);
             }
+            ids.push_back(ui::kHoverStatsPrev);
+            ids.push_back(ui::kHoverStatsNext);
             ids.push_back(ui::kHoverStatsBack);
             ids.push_back(ui::kHoverStatsClear);
             break;
@@ -1313,6 +1343,10 @@ void App::activate_hover(std::uint32_t now) {
                 back_from_overlay(now);
             } else if (h == ui::kHoverStatsClear) {
                 clear_history(now);
+            } else if (h == ui::kHoverStatsPrev || h == ui::kHoverStatsNext) {
+                ui.stats_page = 1 - ui.stats_page;  // con dos páginas, girar es lo mismo
+                ui.hover = ui::kHoverNone;
+                sfx.play(sound::click());
             } else if (h <= ui::kHoverRecentBase && h > ui::kHoverRecentBase - 4) {
                 const int row = ui::kHoverRecentBase - h;
                 if (row < static_cast<int>(ui.recent_index.size()) && ui.recent_can_replay[row]) {

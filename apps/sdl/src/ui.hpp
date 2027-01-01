@@ -215,6 +215,8 @@ inline constexpr int kHoverSettingsBack = -141;
 inline constexpr int kHoverHelpBack = -142;
 inline constexpr int kHoverSettingsReset = -143;  // «por defecto» en CONFIGURACIÓN
 inline constexpr int kHoverStatsClear = -144;    // «borrar historial» en ESTADÍSTICAS
+inline constexpr int kHoverStatsPrev = -147;     // página anterior de ESTADÍSTICAS
+inline constexpr int kHoverStatsNext = -148;     // página siguiente de ESTADÍSTICAS
 inline constexpr int kHoverHint = -145;          // «pista» del puzle (arriba, en partida)
 inline constexpr int kHoverContinue = -146;      // «continuar» la partida a medias
 inline constexpr int kHoverQuickLevel = -150;   // +0..2
@@ -232,6 +234,10 @@ inline constexpr int kHoverReplayExit = -193;
 inline bool is_cell_hover(int h) { return h >= 0 && h < 64; }
 
 // --- Estados de animación ----------------------------------------------------------
+// --- ESTADÍSTICAS: página 2 (resumen por modo y calendario de 28 días) ---------
+inline constexpr int kStatsModes = 3;          // IA, reto diario, puzle
+inline constexpr int kStatsCalendarDays = 28;  // 4 semanas
+
 struct UiState {
     Settings settings;
     // Bajo rendimiento: lo activa el frontend web cuando el navegador no da
@@ -303,6 +309,13 @@ struct UiState {
     std::uint64_t stats_inv_w = 0, stats_inv_l = 0, stats_inv_d = 0;
     bool confirm_clear = false;  // «borrar historial» armado: pide un segundo clic
     bool can_continue = false;   // hay una partida a medias guardada (botón CONTINUAR)
+    // --- ESTADÍSTICAS, página 2: resumen por modo y calendario de 28 días ---
+    int stats_page = 0;  // 0 = niveles y actividad, 1 = por modo y calendario
+    int mode_total[kStatsModes] = {0, 0, 0};  // IA, reto diario, puzle
+    int mode_won[kStatsModes] = {0, 0, 0};
+    int mode_lost[kStatsModes] = {0, 0, 0};
+    int mode_draw[kStatsModes] = {0, 0, 0};
+    int streak_day[kStatsCalendarDays] = {0};  // 0 sin jugar, 1 jugado, 2 ganado
     std::vector<std::string> recent;              // líneas ya traducidas
     std::vector<int> recent_index;                // índice en history.entries()
     std::vector<char> recent_can_replay;          // ¿la entrada tiene jugadas?
@@ -496,6 +509,8 @@ inline SDL_Rect stats_row_rect(int i) { return {56, 132 + i * 80, 448, 76}; }
 inline SDL_Rect stats_back_rect() { return {40, 646, 200, 52}; }
 inline SDL_Rect stats_clear_rect() { return {280, 646, 220, 52}; }
 inline constexpr int kStatsRecentY = 520;
+inline SDL_Rect stats_prev_rect() { return {40, 74, 44, 28}; }
+inline SDL_Rect stats_next_rect() { return {476, 74, 44, 28}; }
 inline SDL_Rect stats_recent_row_rect(int i) { return {56, kStatsRecentY - 4 + i * 27, 448, 23}; }
 
 // --- Geometría de REPETICIÓN -------------------------------------------------------
@@ -608,6 +623,8 @@ inline int hover_id_at(Screen screen, int n, int x, int y, bool can_continue = f
             }
             if (in(stats_back_rect())) return kHoverStatsBack;
             if (in(stats_clear_rect())) return kHoverStatsClear;
+            if (in(stats_prev_rect())) return kHoverStatsPrev;
+            if (in(stats_next_rect())) return kHoverStatsNext;
             return kHoverNone;
         }
         case Screen::Replay: {

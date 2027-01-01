@@ -30,6 +30,7 @@ SHOTS = [
     ("playing_retro.png", ["playing", "2"]),
     ("result.png", ["result", "0"]),
     ("stats.png", ["stats", "0"]),
+    ("stats2.png", ["stats2", "0"]),
     ("settings.png", ["settings", "0"]),
     ("settings_en.png", ["settings", "0", "--idioma", "en"]),
     ("online.png", ["online", "0"]),

@@ -215,7 +215,7 @@ void prepare_capture(app::App& app, const std::string& state, std::uint32_t now)
         }
         app.ui.win_time = static_cast<int>(now) - 260;  // confeti a media altura
         app.ui.screen = ui::Screen::Result;
-    } else if (state == "stats") {
+    } else if (state == "stats" || state == "stats2") {
         app.ui.stats_easy_w = 7;
         app.ui.stats_easy_l = 2;
         app.ui.stats_easy_d = 1;
@@ -247,6 +247,26 @@ void prepare_capture(app::App& app, const std::string& state, std::uint32_t now)
             app.ui.week_day[i] = 24 + i;
         }
         app.ui.screen = ui::Screen::Stats;
+        // «stats2» es la misma pantalla en la página 2 (por modo y
+        // calendario), con datos de ejemplo para que la captura no salga vacía.
+        if (state == "stats2") {
+            app.ui.stats_page = 1;
+            const int mt[3] = {12, 3, 5};
+            const int mw[3] = {7, 2, 4};
+            const int ml[3] = {3, 1, 1};
+            const int md[3] = {2, 0, 0};
+            for (int i = 0; i < 3; ++i) {
+                app.ui.mode_total[i] = mt[i];
+                app.ui.mode_won[i] = mw[i];
+                app.ui.mode_lost[i] = ml[i];
+                app.ui.mode_draw[i] = md[i];
+            }
+            // Calendario de ejemplo: cuatro semanas con altibajos (hoy es la
+            // última casilla, la que lleva el aro).
+            const int cal[ui::kStatsCalendarDays] = {2, 1, 0, 2, 2, 0, 1, 2, 0, 0, 1, 2, 0, 2,
+                                                     1, 2, 2, 0, 1, 0, 2, 2, 1, 0, 0, 2, 1, 2};
+            for (int i = 0; i < ui::kStatsCalendarDays; ++i) app.ui.streak_day[i] = cal[i];
+        }
     } else if (state == "replay") {
         // Partida de ejemplo con jugadas guardadas: se entra en la repetición
         // y se avanza hasta el final (la X gana con la fila superior).
@@ -360,7 +380,7 @@ void print_usage() {
     std::printf(
         "Tres en Raya — frontend SDL2\n"
         "uso: tresenraya_sdl [opciones]\n"
-        "  --captura|--capture <archivo> [menu|continuar|playing|result|stats|settings|online|replay|help|paused|spectator|puzzle|pista|share|attract] [tema]\n"
+        "  --captura|--capture <archivo> [menu|continuar|playing|result|stats|stats2|settings|online|replay|help|paused|spectator|puzzle|pista|share|attract] [tema]\n"
         "  --gif <prefijo>        genera frames BMP de una jugada animada\n"
         "  --tema|--theme 0|1|2   oscuro (0), claro (1), retro (2)\n"
         "  --idioma|--language es|en   idioma de la interfaz\n"

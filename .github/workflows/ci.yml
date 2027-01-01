@@ -89,7 +89,7 @@ jobs:
       - name: Prueba de humo sin pantalla (captura las 13 pantallas)
         run: |
           export SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software SDL_AUDIODRIVER=dummy
-          for state in menu continuar playing result stats settings online replay help paused spectator puzzle pista share attract; do
+          for state in menu continuar playing result stats stats2 settings online replay help paused spectator puzzle pista share attract; do
             ./build/apps/sdl/tresenraya_sdl --captura "captura_${state}.bmp" "$state"
             test -s "captura_${state}.bmp"
           done
