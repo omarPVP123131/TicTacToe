@@ -46,6 +46,13 @@ struct App {
     bool think_pending = false;   // la máquina "piensa" (pausa de UX)
     std::uint32_t think_start = 0;
 
+    // --- Modo demostración: IA contra IA si el menú se queda solo ---
+    game::Session attract_game;
+    ai::Engine attract_engine{ai::Level::Normal, 0xD3A0ULL};
+    std::uint32_t attract_next_ms = 0;     // cuándo mueve la IA de la demo
+    std::uint32_t attract_restart_ms = 0;  // cuándo empieza otra partida demo
+    std::uint32_t last_input_ms = 0;       // último evento del usuario
+
     // --- Red (LAN) ---
     std::uint16_t net_port = net::kDefaultPort;
     std::string join_host;                  // IP del rival (vacío = broadcast)

@@ -120,7 +120,7 @@ std::string state_signature(const app::App& app) {
 std::string accessible_status(const app::App& app) {
     const ui::UiState& ui = app.ui;
     switch (ui.screen) {
-        case ui::Screen::Menu: return i18n::t("a11y.menu");
+        case ui::Screen::Menu: return ui.attract ? i18n::t("a11y.attract") : i18n::t("a11y.menu");
         case ui::Screen::Help: return i18n::t("help.title");
         case ui::Screen::Stats: return i18n::t("stats.title");
         case ui::Screen::Settings: return i18n::t("settings.title");
@@ -328,6 +328,9 @@ int main() {
         // comparables. En modo E2E se fija la calidad normal desde el
         // arranque y el vigilante queda desactivado.
         g_app.ui.low_perf = true;
+        // El modo demostración arranca tras un rato de menú sin tocar nada y
+        // se comería la primera tecla de la prueba: en E2E, desactivado.
+        g_app.ui.attract_enabled = false;
     }
 
     g_ss = (g_app.ui.low_perf || g_app.ui.settings.quality == 0) ? 1 : 2;

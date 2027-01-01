@@ -455,6 +455,8 @@ void App::go_menu(std::uint32_t now) {
     game = game::Session(domain::PLAYER_X, ui.settings.side, ui.settings.k);
     ui.screen = ui::Screen::Menu;
     ui.screen_time = now;
+    ui.attract = false;
+    last_input_ms = now;  // el menú vuelve a contar desde cero
     refresh_stats();
     sfx.play(sound::click());
 }
@@ -711,6 +713,14 @@ void App::open_help(std::uint32_t now) {
     ui.hover = ui::kHoverNone;
     sfx.play(sound::click());
 }
+
+namespace {
+// Modo demostración: segundos de menú sin tocar nada antes de arrancar, y
+// ritmo de la partida de la IA contra sí misma.
+constexpr std::uint32_t kAttractDelayMs = 12000;
+constexpr std::uint32_t kAttractMoveMs = 700;
+constexpr std::uint32_t kAttractRestartMs = 2600;
+}  // namespace
 
 void App::haptic(int ms) {
     // Vibración háptica en móvil: sigue al ajuste de sonido y solo actúa en
@@ -1040,6 +1050,14 @@ void App::activate_hover(std::uint32_t now) {
 void App::handle_event(const SDL_Event& ev) {
     const Uint32 now = SDL_GetTicks();
     const int side = game.board().side();
+    // Cualquier evento del usuario cuenta como actividad y cierra el modo
+    // demostración; el evento que lo cierra no se procesa (solo se salía de
+    // la demo, no se pulsaba un botón del menú que había debajo).
+    last_input_ms = now;
+    if (ui.attract) {
+        ui.attract = false;
+        if (ev.type != SDL_MOUSEMOTION) return;
+    }
     // Con el panel de compartir abierto, el ratón solo puede pulsar «cerrar».
     const auto hover_at = [this, side](int x, int y) {
         if (ui.share_open) {
@@ -1283,6 +1301,36 @@ void App::autopilot_step(std::uint32_t now) {
 //  Actualización por frame
 // ----------------------------------------------------------------------------
 void App::update(std::uint32_t now) {
+    // --- Modo demostración ---------------------------------------------------
+    // Si el menú pasa un rato sin que nadie toque nada, la IA juega contra sí
+    // misma a pantalla completa (como las máquinas recreativas). Cualquier
+    // tecla, clic o toque lo cierra y devuelve el menú tal cual estaba.
+    if (ui.screen == ui::Screen::Menu) {
+        if (last_input_ms == 0) last_input_ms = now;
+        if (!ui.attract && ui.attract_enabled && now - last_input_ms >= kAttractDelayMs) {
+            ui.attract = true;
+            attract_game = game::Session(domain::PLAYER_X, 3, 3);
+            attract_engine.set_level(ai::Level::Normal);
+            attract_engine.set_seed(0xA77AC7ULL + (now % 100000ULL));
+            attract_next_ms = now + 400;
+            attract_restart_ms = 0;
+        }
+    } else if (ui.attract) {
+        ui.attract = false;
+    }
+    if (ui.attract && ui.screen == ui::Screen::Menu && now >= attract_next_ms) {
+        if (!attract_game.is_over()) {
+            const int cell = attract_engine.choose(attract_game.board(), attract_game.turn());
+            if (cell >= 0) (void)attract_game.play(cell);
+            attract_next_ms = now + kAttractMoveMs;
+            if (attract_game.is_over()) attract_restart_ms = now + kAttractRestartMs;
+        } else if (attract_restart_ms != 0 && now >= attract_restart_ms) {
+            attract_game = game::Session(domain::PLAYER_X, 3, 3);
+            attract_restart_ms = 0;
+            attract_next_ms = now + kAttractMoveMs;
+        }
+    }
+
     if (ui.anim_frozen) {
         // Reloj de animación congelado (capturas E2E deterministas): el dibujo
         // no depende del instante real; la lógica (turnos, pausas) sigue con
@@ -1414,7 +1462,8 @@ void App::update(std::uint32_t now) {
 //  Render
 // ----------------------------------------------------------------------------
 void App::render(SDL_Renderer* renderer) {
-    view::render(renderer, game, ui, replay_active ? &replay_game : nullptr);
+    view::render(renderer, game, ui, replay_active ? &replay_game : nullptr,
+                 ui.attract ? &attract_game : nullptr);
 }
 
 }  // namespace app

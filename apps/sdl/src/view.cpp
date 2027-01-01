@@ -739,6 +739,44 @@ void draw_menu(Canvas& cv, const ui::UiState& ui, const Palette& p) {
             0.8f);
 }
 
+// --- Pantalla: MODO DEMOSTRACIÓN (la IA contra sí misma, tras el menú) ---------------
+void draw_attract(Canvas& cv, const game::Session& game, const ui::UiState& ui, const Palette& p) {
+    // Píldora superior con un punto que late.
+    const std::string title = i18n::t("attract.title");
+    const float px = 10.0f;
+    const float w = font::text_width(title, px, 1.0f) + 48.0f;
+    const float x = (ui::kScreenWidth - w) * 0.5f;
+    cv.round_rect(x, 44.0f, w, 28.0f, 14.0f, ui::with_alpha(p.card, 225));
+    cv.round_rect_ring(x, 44.0f, w, 28.0f, 14.0f, 1.3f, ui::with_alpha(p.accent2, 225));
+    const double pulse = 0.5 + 0.5 * std::sin(static_cast<double>(ui.anim_now) / 260.0);
+    cv.circle(x + 17.0f, 58.0f, 3.6f,
+              ui::with_alpha(p.accent2, static_cast<Uint8>(140 + 110 * pulse)));
+    cv.text(title, x + w * 0.5f + 9.0f, centered_y(44.0f, 28.0f, px), px, p.text, gfx::kCenter,
+            1.0f);
+
+    // La partida de la IA contra sí misma (nadie puede jugar aquí).
+    draw_board(cv, game, ui, p, false, 0.0f);
+
+    // Estado: quién piensa o cómo ha acabado la partida de demostración.
+    std::string status;
+    SDL_Color tone = p.text_dim;
+    if (game.is_over()) {
+        const domain::State st = game.state();
+        status = i18n::t(st == domain::State::XWins   ? "result.x_wins"
+                        : st == domain::State::OWins ? "result.o_wins"
+                                                     : "result.draw");
+        tone = st == domain::State::XWins ? p.player_x
+             : st == domain::State::OWins ? p.player_o
+                                          : p.text;
+    } else {
+        status = std::string(i18n::t("attract.thinking")) + " " +
+                 std::string(1, game.turn() == domain::PLAYER_X ? 'X' : 'O');
+    }
+    cv.text(status, ui::kScreenWidth * 0.5f, 640.0f, 13.0f, tone, gfx::kCenter, 1.4f);
+    cv.text(i18n::t("attract.hint"), ui::kScreenWidth * 0.5f, 700.0f, 9.5f,
+            ui::with_alpha(p.text_dim, 200), gfx::kCenter, 1.0f);
+}
+
 // --- Pantalla: PARTIDA -------------------------------------------------------------------
 void draw_playing(Canvas& cv, const game::Session& game, const ui::UiState& ui, const Palette& p) {
     // Barra superior: título pequeño + iconos.
@@ -1440,7 +1478,7 @@ void draw_help(Canvas& cv, const ui::UiState& ui, const Palette& p) {
 
 // ---------------------------------------------------------------------------------
 void render(SDL_Renderer* r, const game::Session& game, const ui::UiState& ui,
-            const game::Session* replay) {
+            const game::Session* replay, const game::Session* attract) {
     const Palette p = ui::palette_for(ui.settings.theme);
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
 
@@ -1452,7 +1490,8 @@ void render(SDL_Renderer* r, const game::Session& game, const ui::UiState& ui,
     switch (ui.screen) {
         case ui::Screen::Menu:
             draw_background(cv, ui, p);
-            draw_menu(cv, ui, p);
+            if (ui.attract && attract) draw_attract(cv, *attract, ui, p);
+            else draw_menu(cv, ui, p);
             break;
         case ui::Screen::Playing:
             draw_background(cv, ui, p);

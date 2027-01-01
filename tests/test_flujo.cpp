@@ -441,6 +441,29 @@ int main() {
     app.back_from_overlay(4200);
     CHECK(app.ui.screen == ui::Screen::Result, "volver de estadísticas al resultado del puzle");
 
+    // --- 15) Modo demostración: la IA contra sí misma si el menú se queda solo --
+    app.go_menu(5000);
+    CHECK(app.ui.screen == ui::Screen::Menu && !app.ui.attract, "sin demo al volver al menú");
+    // Menú sin tocar nada durante 12 s: arranca la demo y la IA mueve sola.
+    for (std::uint32_t t = 5064; t < 18000; t += 64) app.update(t);
+    CHECK(app.ui.attract, "la demo arranca tras un rato de inactividad en el menú");
+    const std::size_t demo_moves = app.attract_game.history().size();
+    for (std::uint32_t t = 18000; t < 21000; t += 64) app.update(t);
+    CHECK(app.attract_game.history().size() > demo_moves, "la IA de la demo juega sola");
+    CHECK(app.attract_game.board().side() == 3, "la demo es un 3x3");
+    // Una tecla cierra la demo y no se cuela al menú que hay debajo.
+    SDL_Event key{};
+    key.type = SDL_KEYDOWN;
+    key.key.keysym.sym = SDLK_d;
+    app.handle_event(key);
+    CHECK(!app.ui.attract, "una tecla cierra la demo");
+    CHECK(app.ui.screen == ui::Screen::Menu, "la tecla no abre el reto diario desde la demo");
+    // La tecla siguiente ya funciona con normalidad.
+    app.handle_event(key);
+    CHECK(app.ui.screen == ui::Screen::Playing && app.daily, "tras la demo el menú responde");
+    app.go_menu(22000);
+    CHECK(app.ui.screen == ui::Screen::Menu && !app.ui.attract, "volver al menú tras la demo");
+
     app.shutdown();
     std::remove(hist_path.c_str());
     std::printf("==== FLUJO UI: %d comprobaciones, %d fallos ====\n", g_checks, g_fails);

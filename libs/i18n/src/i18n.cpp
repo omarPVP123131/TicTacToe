@@ -196,6 +196,7 @@ const Entry kTable[] = {
     {"a11y.paused", "Pausa", "Paused"},
     {"a11y.result", "Resultado: ", "Result: "},
     {"a11y.moves", " jugadas", " moves"},
+    {"a11y.attract", "Modo demostración: la IA juega contra sí misma", "Demo mode: the AI plays against itself"},
     {"share.title", "COMPARTIR", "SHARE"},
     {"share.daily", "RETO DIARIO ", "DAILY CHALLENGE "},
     {"share.puzzle", "PUZLE DIARIO ", "DAILY PUZZLE "},
@@ -208,6 +209,10 @@ const Entry kTable[] = {
     {"share.manual", "TEXTO PARA COPIAR", "TEXT TO COPY"},
     {"share.close", "CERRAR", "CLOSE"},
     {"share.hint", "C: COMPARTIR RESULTADO", "C: SHARE RESULT"},
+    {"attract.title", "MODO DEMO · IA VS IA", "DEMO MODE · AI VS AI"},
+    {"attract.thinking", "LA IA PIENSA", "THE AI IS THINKING"},
+    {"attract.hint", "PULSA CUALQUIER TECLA O TOCA PARA VOLVER AL MENÚ",
+     "PRESS ANY KEY OR TAP TO RETURN TO THE MENU"},
     {"help.back", "VOLVER", "BACK"},
     {"help.back_hint", "ESC O CLIC PARA VOLVER", "ESC OR CLICK TO GO BACK"},
 

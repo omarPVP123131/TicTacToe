@@ -264,6 +264,10 @@ struct UiState {
     int puzzle_today_state = 0;  // 0 sin intentar · 1 resuelto · 2 fallado
     int preset_moves = 0;        // jugadas que ya trae la posición del puzle
 
+    // --- Modo demostración (IA contra IA cuando el menú se queda solo) ---
+    bool attract = false;          // pantalla de demostración activa
+    bool attract_enabled = true;   // (en pruebas E2E se desactiva)
+
     // --- Mini-gráfico de actividad: últimos 7 días ---
     static constexpr int kWeekDays = 7;
     int week_games[kWeekDays] = {0, 0, 0, 0, 0, 0, 0};  // partidas por día

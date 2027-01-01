@@ -284,6 +284,12 @@ void prepare_capture(app::App& app, const std::string& state, std::uint32_t now)
         app.ui.can_undo = false;
         app.ui.spectator = true;
         app.ui.screen = ui::Screen::Playing;
+    } else if (state == "attract") {
+        // Modo demostración: una partida de la IA contra sí misma a medias.
+        const int demo_moves[5] = {4, 0, 8, 2, 5};
+        for (int i = 0; i < 5; ++i) (void)app.attract_game.play(demo_moves[i]);
+        app.ui.attract = true;
+        app.ui.screen = ui::Screen::Menu;
     } else if (state == "puzzle") {
         // Puzle diario de ejemplo con semilla fijo (la captura no depende del
         // día): posición con victoria forzada y la X al mover.
@@ -342,7 +348,7 @@ void print_usage() {
     std::printf(
         "Tres en Raya — frontend SDL2\n"
         "uso: tresenraya_sdl [opciones]\n"
-        "  --captura|--capture <archivo> [menu|playing|result|stats|settings|online|replay|help|paused|spectator|puzzle|share] [tema]\n"
+        "  --captura|--capture <archivo> [menu|playing|result|stats|settings|online|replay|help|paused|spectator|puzzle|share|attract] [tema]\n"
         "  --gif <prefijo>        genera frames BMP de una jugada animada\n"
         "  --tema|--theme 0|1|2   oscuro (0), claro (1), retro (2)\n"
         "  --idioma|--language es|en   idioma de la interfaz\n"

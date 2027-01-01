@@ -16,8 +16,9 @@ namespace view {
 // Renderiza la pantalla completa según ui.screen. El llamador ya llamó a
 // SDL_RenderClear; esta funcion pinta todo el contenido de una sola vez.
 // `replay` es la sesión que se está repitiendo (solo en la pantalla REPETICIÓN;
-// nullptr en el resto).
+// nullptr en el resto) y `attract` la partida de la IA contra sí misma que se
+// dibuja tras el menú cuando está activo el modo demostración.
 void render(SDL_Renderer* r, const game::Session& game, const ui::UiState& ui,
-            const game::Session* replay = nullptr);
+            const game::Session* replay = nullptr, const game::Session* attract = nullptr);
 
 }  // namespace view
