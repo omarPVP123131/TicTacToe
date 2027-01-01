@@ -2,8 +2,9 @@
 # Si algo se rompe, te enteras sin abrir el proyecto: pestana "Actions".
 #
 #   motor-y-consola  librerías + consola con g++ y clang++ (sin SDL2)
-#   grafico          Linux + SDL2: capturas de las 6 pantallas (español e inglés),
-#                    pruebas, netplay de extremo a extremo y reproducibilidad
+#   grafico          Linux + SDL2: capturas de las pantallas (español e inglés)
+#                    comparadas con screenshots/, pruebas, netplay de extremo a
+#                    extremo y reproducibilidad
 #   windows          MSVC + SDL2 estático (libs/net con Winsock2, captura headless)
 #   sanitizadores    AddressSanitizer + UndefinedBehaviorSanitizer
 #   cobertura        medición de cobertura con gcov (tools/cobertura.py)
@@ -33,10 +34,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Instalar ccache
+        run: sudo apt-get update && sudo apt-get install -y ccache
+
+      - name: Caché de ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-motor-${{ matrix.compilador }}-${{ hashFiles('**/CMakeLists.txt', 'libs/**', 'apps/**') }}
+          restore-keys: ccache-motor-${{ matrix.compilador }}-
+
       - name: Configurar
         run: >
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_CXX_COMPILER=${{ matrix.compilador }}
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           -DCMAKE_CXX_FLAGS="-Werror"
 
       - name: Compilar
@@ -59,12 +71,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Instalar SDL2
-        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
+      - name: Instalar SDL2 y ccache
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev ccache
+
+      - name: Caché de ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-grafico-${{ hashFiles('**/CMakeLists.txt', 'libs/**', 'apps/**') }}
+          restore-keys: ccache-grafico-
 
       - name: Configurar y compilar
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build build -j 4
 
       - name: Prueba de humo sin pantalla (captura las 13 pantallas)
@@ -87,6 +106,20 @@ jobs:
           test -s captura_menu_en.bmp
           ./build/apps/sdl/tresenraya_sdl --captura captura_settings_en.bmp settings 0 --idioma en
           test -s captura_settings_en.bmp
+
+      - name: Comparar las capturas con las referencias de screenshots/
+        run: |
+          # Sin esto, las capturas solo se subían como artefacto: una pantalla
+          # en blanco o descuadrada pasaba el run sin enterarse. Pillow no
+          # viene de serie: se instala en un venv si falta (en Ubuntu 24.04
+          # pip no deja escribir en el Python del sistema).
+          if python3 -c "import PIL" 2>/dev/null; then
+            PY=python3
+          else
+            python3 -m venv /tmp/venv && /tmp/venv/bin/pip install --quiet pillow
+            PY=/tmp/venv/bin/python
+          fi
+          $PY tools/comparar_capturas.py --capturas . --referencias screenshots
 
       - name: Pruebas con SDL2 (incluye el controlador de la interfaz)
         run: ctest --test-dir build --output-on-failure

@@ -676,24 +676,28 @@ sequenceDiagram
 ```mermaid
 stateDiagram-v2
     [*] --> Menu
-    Menu --> Playing: 1 jugador / 2 jugadores / online / reto diario / IA vs IA
-    Menu --> Configuracion: CONFIGURACION
-    Menu --> Estadisticas: ESTADISTICAS
-    Menu --> Ayuda: botón ? o H
-    Configuracion --> Menu: VOLVER / ESC
-    Estadisticas --> Menu: VOLVER / ESC
-    Ayuda --> Menu: VOLVER / ESC
+    Menu --> Playing: 1 jugador, 2 jugadores, online, reto diario, IA vs IA, puzle
+    Menu --> Playing: CONTINUAR con una partida a medias guardada, tecla C
+    Menu --> Configuracion: boton CONFIGURACION
+    Menu --> Estadisticas: boton ESTADISTICAS
+    Menu --> Ayuda: boton ? o tecla H
+    Menu --> Menu: D reto, P puzle, O puzle libre, Y puzle de ayer, A IA vs IA
+    Menu --> Menu: reposo 12 s, modo demostracion IA vs IA
+    Configuracion --> Menu: VOLVER o ESC; POR DEFECTO restaura los ajustes
+    Estadisticas --> Menu: VOLVER o ESC; BORRAR pide un segundo clic
+    Ayuda --> Menu: VOLVER o ESC
     Estadisticas --> Repeticion: clic en una partida con jugadas
-    Repeticion --> Estadisticas: ESC / SALIR
-    Resultado --> Repeticion: V
-    Repeticion --> Resultado: ESC / SALIR
-    Playing --> Playing: P o botón de pausa (velo de PAUSA)
+    Repeticion --> Estadisticas: ESC o SALIR
+    Resultado --> Repeticion: tecla V
+    Repeticion --> Resultado: ESC o SALIR
+    Playing --> Playing: P pausa, H pista del puzle, Z deshacer, N nueva ronda
     Playing --> Resultado: fin de ronda
-    Resultado --> Playing: REVANCHA (Nueva ronda)
-    Resultado --> Menu: MENÚ
-    Playing --> Menu: ESC (en online envía BYE)
-    Playing --> Playing: rival perdido → busca de nuevo (misma sesión)
-    Playing --> Resultado: reconexión → partida nueva
+    Resultado --> Playing: REVANCHA
+    Resultado --> Resultado: C tarjeta para compartir, solo reto diario y puzle
+    Resultado --> Menu: MENU
+    Playing --> Menu: ESC, en online envia BYE; la partida queda a medias
+    Playing --> Playing: rival perdido, busca de nuevo con la misma sesion
+    Playing --> Resultado: reconexion, partida nueva
 ```
 
 ### Supersampling y ventana (cadena de presentación)

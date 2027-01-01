@@ -34,7 +34,19 @@ jobs:
       # 1. Emscripten (emsdk). `emsdk activate` deja un .emscripten con las
       #    rutas absolutas de clang y node; a $GITHUB_PATH solo hay que sumarle
       #    los directorios de emcc/emcmake/emmake.
+      # La instalación de emsdk (clang, sysroot, node) pesa cientos de MB y
+      # tarda minutos: se cachea. La clave incluye la versión fijada y la
+      # propia workflow, así que un cambio aquí invalida la caché.
+      - name: Caché de Emscripten (emsdk)
+        id: cache-emsdk
+        uses: actions/cache@v4
+        with:
+          path: /tmp/emsdk
+          key: emsdk-7.0.5-${{ hashFiles('.github/workflows/web.yml') }}
+          restore-keys: emsdk-7.0.5-
+
       - name: Instalar Emscripten (emsdk)
+        if: steps.cache-emsdk.outputs.cache-hit != 'true'
         run: |
           git clone https://github.com/emscripten-core/emsdk.git /tmp/emsdk
           cd /tmp/emsdk
@@ -43,8 +55,12 @@ jobs:
           # que el código haya cambiado.
           ./emsdk install 7.0.5
           ./emsdk activate 7.0.5
+
+      - name: Emscripten en el PATH
+        run: |
           echo "/tmp/emsdk" >> $GITHUB_PATH
           echo "/tmp/emsdk/upstream/emscripten" >> $GITHUB_PATH
+          test -x /tmp/emsdk/upstream/emscripten/emcc
 
       # 2. Construir el frontend web: emcmake configura con el toolchain de
       #    Emscripten y emmake lanza el build. Salida: build/web/index.html,
