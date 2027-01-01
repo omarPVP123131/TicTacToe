@@ -30,6 +30,7 @@ PARES = [
     ("captura_5x5.bmp", "playing_5x5.png"),
     ("captura_result.bmp", "result.png"),
     ("captura_stats.bmp", "stats.png"),
+    ("captura_stats2.bmp", "stats2.png"),
     ("captura_settings.bmp", "settings.png"),
     ("captura_settings_en.bmp", "settings_en.png"),
     ("captura_online.bmp", "online.png"),
