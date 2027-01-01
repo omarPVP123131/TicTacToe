@@ -5,6 +5,7 @@
 # ============================================================================
 add_library(record STATIC
     src/serializer.cpp
+    src/svg.cpp
 )
 
 target_include_directories(record PUBLIC

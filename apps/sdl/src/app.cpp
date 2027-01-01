@@ -17,6 +17,7 @@
 
 #include "domain/board.hpp"
 #include "i18n/i18n.hpp"
+#include "record/svg.hpp"
 #include "sound/synth.hpp"
 #include "view.hpp"
 
@@ -307,6 +308,25 @@ void App::continue_game(std::uint32_t now) {
     ui.hint_cell = -1;
     ui.can_continue = false;
     save_in_progress();  // el archivo vuelve a reflejar la partida en curso
+}
+
+bool App::export_board_svg(const std::string& path) {
+    const int n = game.board().side();
+    const int k = game.board().win_length();
+    std::string title = std::string(i18n::t("app.title")) + " · " + std::to_string(n) + "x" +
+                        std::to_string(n) + " · K" + std::to_string(k);
+    std::string caption;
+    switch (game.state()) {
+        case domain::State::XWins: caption = i18n::t("svg.x_wins"); break;
+        case domain::State::OWins: caption = i18n::t("svg.o_wins"); break;
+        case domain::State::Draw: caption = i18n::t("svg.draw"); break;
+        default: caption = std::string(i18n::t("svg.turn")) + std::string(1, game.turn()); break;
+    }
+    const std::string svg = record::board_to_svg(game.board(), title, caption);
+    std::ofstream out(path, std::ios::binary);
+    if (!out) return false;
+    out << svg;
+    return out.good();
 }
 
 void App::reset_settings(std::uint32_t now) {
@@ -1559,6 +1579,22 @@ void App::handle_key(SDL_Keycode key, std::uint32_t now) {
         } else if (key == SDLK_c && (ui.daily || ui.puzzle)) {
             if (ui.share_open) close_share();
             else share_result(now);  // texto del reto para compartir
+        } else if (key == SDLK_e) {
+            // Exportar el tablero como SVG junto al historial.
+            const std::string dir = [&]() -> std::string {
+                const std::size_t slash = history_path.find_last_of("/\\");
+                return slash == std::string::npos ? std::string(".") : history_path.substr(0, slash);
+            }();
+            const std::string name = "tablero-" + today_date() + ".svg";
+            const std::string path = dir + "/" + name;
+            if (export_board_svg(path)) {
+                ui.status = std::string(i18n::t("svg.saved")) + name;
+                ui.status_tone = 1;
+            } else {
+                ui.status = i18n::t("svg.failed");
+                ui.status_tone = 2;
+            }
+            sfx.play(sound::click());
         }
     } else if (ui.screen == ui::Screen::Menu) {
         if (key == SDLK_t) {  // rota el tema

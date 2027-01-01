@@ -15,6 +15,7 @@
 #include <ctime>
 #include <cstdint>
 #include <fstream>
+#include <iterator>
 #include <cmath>
 #include <string>
 
@@ -159,6 +160,26 @@ int main() {
     CHECK(app.ui.stats_page == 0, "Enter sobre la flecha devuelve a la página 1");
     app.back_from_overlay(2100);
     CHECK(app.ui.screen == ui::Screen::Result, "volver de estadísticas al resultado");
+
+    // Exportar el tablero como SVG (tecla E en la pantalla de resultado).
+    {
+        SDL_Event e_key{};
+        e_key.type = SDL_KEYDOWN;
+        e_key.key.keysym.sym = SDLK_e;
+        app.handle_event(e_key);
+        const std::string svg_path = "tablero-" + test_today() + ".svg";
+        std::ifstream svg(svg_path);
+        CHECK(svg.good(), "la tecla E escribe el SVG junto al historial");
+        const std::string content((std::istreambuf_iterator<char>(svg)),
+                                  std::istreambuf_iterator<char>());
+        CHECK(content.find("<svg ") != std::string::npos, "el archivo es un SVG");
+        CHECK(content.find("</svg>") != std::string::npos, "el SVG está cerrado");
+        CHECK(content.find("viewBox=\"0 0 480 560\"") != std::string::npos,
+              "el SVG tiene el lienzo del tablero");
+        CHECK(app.ui.status.find("SVG") != std::string::npos, "el resultado avisa del SVG");
+        CHECK(app.ui.status_tone == 1, "el aviso va en color de acento");
+        std::remove(svg_path.c_str());
+    }
 
     // --- 5) Revancha: tablero vacío -------------------------------------------
     app.new_round(2200);

@@ -1053,8 +1053,15 @@ void draw_result(Canvas& cv, const game::Session& game, const ui::UiState& ui, c
                 ui.hover == ui::kHoverStatsResult, ui::is_pressed(ui, ui::kHoverStatsResult), false,
                 Icon::Trophy, true, p);
 
-    cv.text(i18n::t("result.hint"), ui::kScreenWidth * 0.5f, cy + ch - 34.0f, 9.0f,
-            ui::with_alpha(p.text_dim, 190), gfx::kCenter, 0.9f);
+    // Pista de pie; si acaba de exportarse el tablero, el aviso ocupa su lugar.
+    if (ui.status.empty()) {
+        cv.text(i18n::t("result.hint"), ui::kScreenWidth * 0.5f, cy + ch - 34.0f, 9.0f,
+                ui::with_alpha(p.text_dim, 190), gfx::kCenter, 0.9f);
+    } else {
+        cv.text(ui.status, ui::kScreenWidth * 0.5f, cy + ch - 34.0f, 9.0f,
+                ui.status_tone == 1 ? p.accent : ui::with_alpha(p.text_dim, 220), gfx::kCenter,
+                0.9f);
+    }
 }
 
 // --- Panel: COMPARTIR (texto del reto/puzle listo para pegar) ------------------------

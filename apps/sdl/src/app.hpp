@@ -137,6 +137,8 @@ struct App {
     // --- Ajustes ---
     void load_settings();
     void save_settings();
+    // Exporta el tablero en curso como dibujo vectorial (SVG) a `path`.
+    bool export_board_svg(const std::string& path);
     void save_in_progress();                  // vuelca la partida en curso a disco
     void clear_in_progress();                 // borra la partida a medias
     bool read_in_progress();                  // lee la partida a medias (la deja en `saved`)

@@ -5,6 +5,7 @@
 #include "domain/board.hpp"
 #include "game/session.hpp"
 #include "record/serializer.hpp"
+#include "record/svg.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -141,6 +142,59 @@ int main() {
         CHECK(game.board().side() == 4);
         CHECK(game.board().win_length() == 4);
         CHECK(game.state() == domain::State::XWins);
+    }
+
+    // --- Exportar el tablero a SVG (vectorial) -------------------------------
+    {
+        domain::Board b;
+        b.play(0, domain::PLAYER_X);
+        b.play(4, domain::PLAYER_O);
+        b.play(1, domain::PLAYER_X);
+        const std::string svg = record::board_to_svg(b, "Tres en Raya & Cia <3>", "Gana la X");
+        CHECK(svg.rfind("<?xml", 0) == 0);
+        CHECK(svg.find("<svg ") != std::string::npos);
+        CHECK(svg.find("</svg>") != std::string::npos);
+        CHECK(svg.find("viewBox=\"0 0 480 560\"") != std::string::npos);
+        CHECK(svg.find("Tres en Raya &amp; Cia &lt;3&gt;") != std::string::npos);
+        CHECK(svg.find("Gana la X") != std::string::npos);
+        // 9 casillas, 2 cruces y 1 círculo.
+        int cells = 0, xs = 0, os = 0;
+        std::size_t pos = 0;
+        while ((pos = svg.find("<rect ", pos)) != std::string::npos) {
+            ++cells;
+            pos += 6;
+        }
+        pos = 0;
+        while ((pos = svg.find("stroke=\"#a3e635\"", pos)) != std::string::npos) {
+            ++xs;
+            pos += 10;
+        }
+        pos = 0;
+        while ((pos = svg.find("stroke=\"#4cc9f0\"", pos)) != std::string::npos) {
+            ++os;
+            pos += 10;
+        }
+        CHECK(cells == 11);
+        CHECK(xs == 2);
+        CHECK(os == 1);
+        // Determinista: el mismo tablero da exactamente el mismo texto.
+        CHECK(record::board_to_svg(b, "T", "C") == record::board_to_svg(b, "T", "C"));
+        // Y un tablero distinto, un SVG distinto.
+        domain::Board c;
+        c.play(0, domain::PLAYER_X);
+        CHECK(record::board_to_svg(b, "T", "C") != record::board_to_svg(c, "T", "C"));
+        // 5x5: 25 casillas y el mismo formato.
+        domain::Board big(5, 4);
+        big.play(12, domain::PLAYER_O);
+        const std::string svg5 = record::board_to_svg(big, "", "");
+        int cells5 = 0;
+        pos = 0;
+        while ((pos = svg5.find("<rect ", pos)) != std::string::npos) {
+            ++cells5;
+            pos += 6;
+        }
+        CHECK(cells5 == 27);
+        CHECK(svg5.find("<text ") == std::string::npos);
     }
 
     std::printf("==== REGISTRO: %d checks, %d fallos ====\n", checks, failures);
