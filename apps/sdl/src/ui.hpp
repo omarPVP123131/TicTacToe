@@ -421,10 +421,10 @@ inline bool is_pressed(const UiState& ui, int id) {
 
 // --- Geometría de la pantalla MENÚ ----------------------------------------------
 inline constexpr int kMenuLogoX = kScreenWidth / 2 - 30;
-inline constexpr int kMenuLogoY = 30;
+inline constexpr int kMenuLogoY = 24;
 inline constexpr int kMenuLogoSize = 60;
-inline constexpr int kMenuTitleY = 106;
-inline constexpr int kMenuSubtitleY = 154;
+inline constexpr int kMenuTitleY = 96;
+inline constexpr int kMenuSubtitleY = 152;
 
 // 6 modos: 1 jugador, 2 jugadores, online, reto diario, IA vs IA y puzle.
 inline constexpr int kMenuModes = 6;

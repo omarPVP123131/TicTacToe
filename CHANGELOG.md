@@ -61,6 +61,11 @@ y documentación.
 - En inglés y portugués las líneas de `CÓMO JUGAR` se salían de la tarjeta
   (varias pasaban de 444 px): ahora se parten y el interlineado se ajusta para
   que quepan.
+- El titular del menú pisaba la línea «ELIGE UN MODO DE JUEGO»: con 46 px en
+  `y=106` su sombra y su halo se metían en el subtítulo (`y=154`). Ahora el
+  logotipo sube a `y=24`, el titular mide 42 px (38 con texto grande) en `y=96`
+  y el subtítulo queda en `y=152`: 10 px de aire entre los dos y 8 hasta la
+  primera tarjeta.
 
 ### Pruebas
 

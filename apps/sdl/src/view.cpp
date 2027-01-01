@@ -648,9 +648,11 @@ void draw_menu(Canvas& cv, const ui::UiState& ui, const Palette& p) {
                        6.0f + 4.0f * tw, p.highlight, static_cast<Uint8>(90 + 130 * tw));
         }
     }
-    // Con «texto grande» el subtítulo crece hacia abajo: el titular cede unos
-    // píxeles para que no se pisen (el resto de la pantalla no se mueve).
-    const float title_px = ui.settings.big_text ? 41.0f : 46.0f;
+    // El titular mide 42 px (38 con «texto grande», cuyo subtítulo es más
+    // alto) y arranca en y=96: con 46 px y y=106 su sombra y su halo pisaban
+    // la línea «ELIGE UN MODO DE JUEGO» (y=152). El logotipo sube a y=24 para
+    // dejar aire arriba; el resto de la pantalla no se mueve.
+    const float title_px = ui.settings.big_text ? 38.0f : 42.0f;
     cv.text_shadow(i18n::t("app.title"), cx, title_y, title_px, p.accent, gfx::kCenter, 2.5f, 3.0f,
                    90);
     cv.text_gradient(i18n::t("app.title"), cx, title_y, title_px, ui::lighten(p.accent, 0.15f),
