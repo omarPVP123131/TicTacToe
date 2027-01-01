@@ -2,8 +2,8 @@
 # documentación y los deja para descargar sin instalar nada.
 #
 #   linux    g++ + SDL2 estático, dentro de Ubuntu 22.04 (glibc 2.35)
-#            → tresenraya-2.4.0-linux-x86_64.tar.gz (+ sha256)
-#   windows  MSVC + SDL2 estático → tresenraya-2.4.0-windows-x86_64.zip (+ sha256)
+#            → tresenraya-2.5.0-linux-x86_64.tar.gz (+ sha256)
+#   windows  MSVC + SDL2 estático → tresenraya-2.5.0-windows-x86_64.zip (+ sha256)
 #   publicar (solo etiquetas v*) → GitHub Release con los dos binarios
 #
 # Sin etiqueta: pestaña Actions → última ejecución → *Artifacts* →
@@ -28,7 +28,7 @@ permissions:
   contents: read
 
 env:
-  VERSION: 2.4.0
+  VERSION: 2.5.0
 
 jobs:
   linux:

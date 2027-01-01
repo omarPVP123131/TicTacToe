@@ -51,7 +51,8 @@ game on any machine.
   page (title, hint, footer) follows too, and so does the console (option `5`).
   The language is saved in `configuracion.txt` and can be set from the command
   line (`--language en`).
-- **Graphics settings** inside the UI: theme (dark / light / retro), animated
+- **Graphics settings** inside the UI: theme (dark / light / retro /
+  **contrast**), animated
   background, animations, quality (normal or **high with 2× supersampling**), AI
   node counter, sound, board size, K and **language**. Changes apply instantly
   and are saved to `configuracion.txt`.
@@ -69,14 +70,20 @@ game on any machine.
   with the `?` button in the menu or with `H` (or `F1`).
 - **Keyboard shortcuts**: `1-9` and arrows + `Enter` (play), `Z` undo, `N` new,
   `P` pause, `V` replay, `R` rematch, `L` language, `T` theme, `D` daily
-  challenge, `A` AI vs AI, `H` help, `ESC` menu.
+  challenge, `P` daily puzzle, `A` AI vs AI, `C` share result, `H` help, `ESC`
+  menu.
 - **Accessibility and reduced motion**: the UI honours the system's
   `prefers-reduced-motion` (sweeps, confetti, bounce and the drifting
-  background are switched off; state changes stay instant) and vibrates on
-  mobile when placing a mark and on winning (touch devices only, with sound
-  enabled).
+  background are switched off; state changes stay instant), vibrates on mobile
+  when placing a mark and on winning (touch devices only, with sound enabled)
+  and has a **high-contrast theme** (black and white with the blue/amber pair,
+  distinguishable with colour blindness, no mid tones). On the web, an
+  `aria-live` region narrates the game state (turn, last move, pause, result)
+  for screen readers.
 - **History and statistics** per level in `historial.txt` (`stats` library),
-  shown on the `ESTADISTICAS` screen.
+  shown on the `ESTADISTICAS` screen: win bars per level, totals, daily streak,
+  today's puzzle status and a **7-day activity mini-chart** with one bar per
+  day.
 - **Daily challenge**: one puzzle per day, **the same for everyone**: 3×3
   board and Normal AI seeded from the date (FNV-1a), so the AI's replies repeat
   too. Winning it extends the **daily streak** shown on the `ESTADISTICAS`
@@ -84,6 +91,20 @@ game on any machine.
 - **AI vs AI (spectator mode)**: both marks are played by the machine, to watch
   the AI play or for automated tests (`--espectador --rondas N` on desktop).
   Those games do not count towards the statistics.
+- **Daily puzzle**: a different kind of challenge: a 3×3 position with a
+  **forced win in 1 or 2 moves**, the same for everyone (seed derived from the
+  date). `ai::daily_puzzle` finds it with exhaustive search; you play it from
+  the sixth menu card or with `P` against the Normal AI, and the rematch
+  repeats the same position. The menu and `ESTADISTICAS` say whether today's
+  puzzle is solved, open or failed.
+- **Shareable result**: on the result screen of the daily challenge or puzzle,
+  the `COMPARTIR` button (or `C`) opens a panel with the text ready to paste —
+  game, kind, date, result, moves, level and the mark sequence — and copies it
+  to the clipboard (on the web, if the browser refuses, the text stays on
+  screen).
+- **Demo mode**: if the menu is left untouched for 12 s, the AI plays against
+  itself full screen; any key, click or tap closes it and returns to the menu
+  exactly as it was.
 - **Game replay**: every history entry also stores its moves; from the
   `ESTADISTICAS` screen (click a game) or with the `V` key on the result screen
   you can **watch the game again move by move** (◀ ▶ buttons, auto-play with
@@ -221,7 +242,8 @@ Or in a single command: `scripts/run.sh` (builds and opens the game),
 ### Headless capture (for CI and visual tests)
 
 ```bash
-# States: menu, playing, result, stats, settings, online (+ theme 0|1|2)
+# States: menu, playing, result, stats, settings, online, replay, help, paused,
+#           spectator, puzzle, share, attract (+ theme 0|1|2|3)
 SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
   ./build/apps/sdl/tresenraya_sdl --captura captura.bmp menu
 SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
@@ -275,18 +297,21 @@ Every CI run leaves two ready-to-use packages, each with its SHA-256:
 
 | Platform | File | How to play |
 |---|---|---|
-| Linux x86_64 | `tresenraya-2.4.0-linux-x86_64.tar.gz` | `tar xzf … && ./tresenraya_sdl` |
-| Windows x86_64 | `tresenraya-2.4.0-windows-x86_64.zip` | unzip and run `tresenraya_sdl.exe` |
+| Linux x86_64 | `tresenraya-2.5.0-linux-x86_64.tar.gz` | `tar xzf … && ./instalar.sh` (or `./tresenraya_sdl`) |
+| Windows x86_64 | `tresenraya-2.5.0-windows-x86_64.zip` | unzip and run `tresenraya_sdl.exe` |
 
 - **Download**: **Actions** tab → latest run → *Artifacts* →
   `binarios-linux-x86_64` / `binarios-windows-x86_64` (the web build is
   `web-jugable`).
-- **Releases**: pushing a `v*` tag (e.g. `v2.4.0`) makes
+- **Releases**: pushing a `v*` tag (e.g. `v2.5.0`) makes
   `.github/workflows/binarios.yml` create a **Release** with both binaries
   attached: <https://github.com/omarPVP123131/TicTacToe/releases>.
 - Each package carries `tresenraya_sdl`, `tresenraya_console` and `doc/` with
   `README.md`, `LICENSE`, `CHANGELOG.md`, `CONTRIBUTING.md`, `PLAN.md` and the
-  four documents (architecture, guides, decisions, reproducibility).
+  four documents (architecture, guides, decisions, reproducibility). The Linux
+  one adds `instalar.sh` (per-user install, no root: binary in `~/.local/bin`,
+  menu entry and icon in `~/.local/share/...`), `LEEME.txt` and `share/` with the
+  `.desktop` file and the icon.
 - Integrity: `sha256sum -c *.sha256` (Linux) or
   `Get-FileHash … -Algorithm SHA256` (Windows).
 - The binaries embed **static** SDL2 (and on Linux also static `libstdc++` and
@@ -303,15 +328,19 @@ Every CI run leaves two ready-to-use packages, each with its SHA-256:
 ctest --test-dir build --output-on-failure
 ```
 
-11 suites: `domain` (N×N-K rules), `rng` (determinism), `ai` (unbeatable +
-alpha-beta), `game` (turns/undo), `record` (byte for byte + checksum), `sound`
-(valid and deterministic WAV), `stats` (history and statistics), `net`
-(packets + UDP loopback), `netplay` (two real processes play a game over UDP +
-deterministic fake-clock scenario: ACK, retry, dedup, timeout and reconnect),
-`i18n` (runtime language switch and complete keys in both languages) and `flujo`
-(the whole controller: game against the AI, undo, rematch, statistics, settings
-round trip, language, mouse/keyboard and window geometry; only when SDL2 is
-available). **2 861 checks** in total.
+12 suites: `domain` (N×N-K rules), `rng` (determinism), `ai` (unbeatable +
+alpha-beta and puzzle generator), `game` (turns/undo), `record` (byte for byte +
+checksum), `stats` (history, statistics and the 7-day window), `sound` (valid
+and deterministic WAV), `net` (packets + UDP loopback), `netplay` (two real
+processes play a game over UDP + deterministic fake-clock scenario: ACK, retry,
+dedup, timeout and reconnect), `i18n` (runtime language switch and complete keys
+in both languages), **`fuzz`** (properties of the `record` and `net` decoders
+with junk bytes: random, truncated, with a recomputed checksum, with extra bytes
+and with single bits flipped; no window, runs under ASan) and `flujo` (the whole
+controller: game against the AI, undo, rematch, statistics, settings round trip,
+language, puzzle, share, demo mode, mouse/keyboard and window geometry; only when
+SDL2 is available). **21 857 checks** in total (17 753 of them from the fuzz
+suite).
 
 The web build adds its own headless Chromium test (`tools/web_smoke.py`): PWA
 (manifest and service worker), a full game, the daily challenge, the replay and
@@ -382,8 +411,12 @@ The **WebAssembly** build is compiled with Emscripten and published on
 > playable. The browser console shows which renderer is in use
 > (`Renderer: opengles2` or `Renderer: software`).
 >
-> It is a **PWA**: it installs as an app (address-bar icon or "Add to Home
-> Screen" on mobile) and **works offline** (service worker).
+> It is a **PWA**: it installs as an app ("Install app" button, address-bar icon
+> or "Add to Home Screen" on mobile) and **works offline** (service worker). The
+> whole web project compiles with `-Oz` (libraries included): the wasm is ~0.9 MB
+> and everything downloaded up to the first frame is ~1 MB;
+> `python3 tools/medir_web.py --web-dir build/web` measures it (size and
+> milliseconds to the first frame).
 
 ### Building the web version locally
 
@@ -429,9 +462,10 @@ headless (`--captura`) with fixed sample data.
 
 ## Changelog
 
-See [`CHANGELOG.md`](CHANGELOG.md): everything that changed up to v2.4.0
+See [`CHANGELOG.md`](CHANGELOG.md): everything that changed up to v2.5.0
 (9 libraries, 3 frontends, reliable netplay, resizable window, language switch,
-PWA, daily challenge, replay, verified web build and full CI).
+PWA, daily challenge and puzzle, replay, shareable result, demo mode, verified
+web build and full CI).
 
 ## Inspiration
 

@@ -438,6 +438,194 @@ sale, un color cambiado) se detecta en el CI del PR.
 
 ---
 
+## ADR-19 · Puzle diario: posición con victoria forzada, generada por semilla
+
+**Contexto.** El «reto diario» es una partida normal con semilla por fecha: se
+juega igual para todos, pero no tiene «solución» y depende de lo que haga la
+IA. Para tener un reto de ingenio (una posición que hay que resolver) hacía
+falta un generador que garantizara que la posición tiene victoria forzada.
+
+**Decisión.** `ai::daily_puzzle(seed)` juega 4-6 jugadas al azar (con el RNG
+propio del proyecto, a partir de la semilla de la fecha) y busca, con búsqueda
+exhaustiva en un 3×3 (diminuto), una posición en la que la X —que mueve— gana
+en dos jugadas; si no aparece ninguna, vale una de «gana en una».
+`ai::has_forced_win(board, player, depth)` es la misma búsqueda hecha función
+pública, y la usa el propio generador y los tests. La solución se guarda en el
+puzle (`Puzzle::solution`, `depth`) y el frontend reconstruye la posición
+aplicando las jugadas que la generaron, así que la revancha repite la misma
+posición exacta.
+
+**Alternativas descartadas.** Un banco de puzles escritos a mano (no escala y
+se acaba); generar la posición y confiar en que «más o menos» se pueda ganar
+(sin garantía, y un puzle sin solución es un bug); resolverlo con el minimax de
+la IA (misma idea, pero el generador necesita la búsqueda de todos modos).
+
+**Coste.** Unas 200 líneas en `libs/ai` y una suite de 60 semillas en `test_ai`.
+A cambio, el puzle es determinista, idéntico para todo el mundo y comprobable.
+
+**Estado.** Aceptada.
+
+---
+
+## ADR-20 · Resultado compartible como texto, no como imagen
+
+**Contexto.** Tras el reto o el puzle diario apetece presumir de resultado. La
+opción «de siempre» es una tarjeta con la partida dibujada; aquí no hay
+canvas 2D ni Bitmap: todo se dibuja con triángulos en WebGL/SDL.
+
+**Decisión.** El botón `COMPARTIR` (tecla `C`) abre un panel con el texto listo
+para pegar —juego, tipo, fecha, resultado, jugadas, nivel y la secuencia de
+fichas— y lo copia al portapapeles (`SDL_SetClipboardText` en escritorio,
+`navigator.clipboard` en la web, que es asíncrono y puede pedir permiso). Si no
+se puede copiar, el texto se queda a la vista para copiarlo a mano. La secuencia
+lleva emojis (🟥/🟦) en el texto que se copia y una versión ASCII en el panel,
+porque la fuente vectorial no tiene esos glifos.
+
+**Alternativas descartadas.** Dibujar una tarjeta PNG (necesitaría un backend
+de render a bitmap y un exportador, y no se podría pegar en un chat como
+texto); usar la API Web Share (solo existe en algunos navegadores y móviles, y
+no cubre el escritorio).
+
+**Coste.** Un panel, dos funciones y una clave por texto. A cambio, el
+resultado se puede pegar en cualquier sitio sin generar imágenes.
+
+**Estado.** Aceptada.
+
+---
+
+## ADR-21 · Modo demostración: la IA contra sí misma si el menú se queda solo
+
+**Contexto.** Menús de juegos que se quedan con la pantalla quieta parecen
+rotos; las recreativas enseñaban una partida de la máquina contra sí misma.
+
+**Decisión.** Si el menú pasa 12 s sin eventos, el frontend arranca una partida
+IA contra IA (3×3, Normal) que se dibuja a pantalla completa con la misma
+interfaz vectorial (píldora «MODO DEMO», tablero, estado y aviso). La IA mueve
+cada 700 ms y, al acabar, espera 2,6 s y empieza otra. Cualquier tecla, clic o
+toque cierra la demo **y se descarta**: no se cuela al menú que hay debajo. El
+tiempo se reinicia con cada evento, así que basta mover el ratón para que no
+arranque. En las pruebas E2E (`?e2e=1`) está desactivado para no comerse la
+primera tecla.
+
+**Alternativas descartadas.** Dibujar la partida detrás del menú (el menú tapa
+casi todo el tablero y quedaría ilegible); usar el modo espectador existente
+(está pensado para jugar y para CI, con su propia tarjeta y su marcador); no
+hacer nada (la opción por defecto hasta ahora).
+
+**Coste.** Un estado más en `UiState`, una sesión y un motor aparte en `App`, y
+una pantalla de dibujo. A cambio, el menú nunca está muerto.
+
+**Estado.** Aceptada.
+
+---
+
+## ADR-22 · Mini-gráfico de actividad con barras vectoriales
+
+**Contexto.** `ESTADÍSTICAS` tenía barras de victorias por nivel, totales, racha
+del reto y estado del puzle, pero nada decía «cuánto he jugado últimamente».
+
+**Decisión.** `stats::History::last_days(today, 7)` devuelve la actividad de los
+últimos siete días (partidas y victorias por día) y la tarjeta de estadísticas
+dibuja siete carriles con barras vectoriales: la parte de abajo, en acento, son
+victorias; la de arriba, tenue, el resto de partidas; debajo va el número del
+día y el carril de hoy lleva un aro. Para que quepa, las tres filas de nivel se
+compactan un poco. No se añade ninguna librería de dibujo: son `round_rect` y
+`text` de siempre.
+
+**Alternativas descartadas.** Una gráfica de líneas (más eje, más números, y
+con siete puntos se lee peor); ponerlo en otra pantalla (más navegación para un
+dato que se consulta de un vistazo); calcularlo en el frontend (la ventana de
+fechas es lógica de `stats`, y así se prueba).
+
+**Coste.** Una función en `stats`, un bloque de dibujo y un arreglo en
+`UiState`. A cambio, la pantalla responde a «¿he jugado esta semana?».
+
+**Estado.** Aceptada.
+
+---
+
+## ADR-23 · Fuzz determinista de los decodificadores que reciben bytes de fuera
+
+**Contexto.** `record::deserialize` y `net::decode` parsean bytes que vienen de
+un fichero o de la red: cualquier cosa puede llegar ahí. Las pruebas de unidad
+cubren lo correcto y unos cuantos casos inválidos, pero no el espacio de
+entradas.
+
+**Decisión.** Una suite nueva, `test_fuzz`, les tira basura **determinista**
+(generador con semilla fija): bytes aleatorios de cualquier longitud, bloques
+con la suma de comprobación recalculada a propósito (para ejercitar la
+validación de campos), prefijos truncados, bytes añadidos al final y todos los
+bits cambiados de uno en uno. Las propiedades que se comprueban: nunca se
+salta ni se cuelga; lo que se acepta cumple las invariantes del formato; lo que
+se acepta se vuelve a serializar exactamente igual; un registro válido con un
+solo bit cambiado se rechaza siempre. No usa ventana ni sockets, así que corre
+también en el trabajo de ASan/UBSan.
+
+**Alternativas descartadas.** Un fuzzing con libFuzzer/AFL (no está en el
+entorno de CI y no es determinista); corpus de casos inválidos escrito a mano
+(no cubre el espacio de entradas y se queda viejo).
+
+**Coste.** 17 753 comprobaciones y ~0,5 s de CPU. A cambio, un parser que se
+rompe con un fichero corrupto se detecta en el CI del PR.
+
+**Estado.** Aceptada.
+
+---
+
+## ADR-24 · La web se compila para tamaño y se mide el primer fotograma
+
+**Contexto.** El wasm se descarga entero antes del primer fotograma: en la web,
+el tamaño es tiempo de espera. El proyecto se compilaba con `-O2` en el
+ejecutable y `-O3` (Release) en las librerías.
+
+**Decisión.** Todo el proyecto web se compila con `-Oz` (la última opción `-O`
+de la línea manda sobre la de `CMAKE_BUILD_TYPE`) y se enlaza con
+`-sENVIRONMENT=web`, que deja fuera el código de worker y node. El wasm baja de
+954 KB a 893 KB y lo que se descarga hasta el primer fotograma, de ~1,10 MB a
+~1,01 MB. `apps/web/src/main.cpp` guarda `window.TTT_first_frame_ms`
+(`performance.now()` del primer frame presentado) y `tools/medir_web.py` lo
+mide con la caché vacía en cada pasada, junto al peso de los ficheros.
+
+**Alternativas descartadas.** `--closure 1` para minificar el JavaScript: el
+compilador de Closure de Emscripten falla con este código; `-O2` (lo que había:
+el doble de wasm para un juego al que le sobran milisegundos de CPU).
+
+**Coste.** Compilar un poco más lento y una herramienta de medida más. A cambio,
+la demo arranca antes en el móvil.
+
+**Estado.** Aceptada.
+
+---
+
+## ADR-25 · Paquete Linux con entrada .desktop, icono e instalador de usuario
+
+**Contexto.** El tarball Linux traía los binarios y la documentación, pero
+nada que hiciera aparecer el juego en el menú del escritorio: había que lanzar
+el binario a mano desde la terminal.
+
+**Decisión.** `apps/sdl/tresenraya.desktop` (entrada freedesktop con
+`Exec=tresenraya_sdl`, `Icon=tresenraya`, `Categories=Game;BoardGame;`) y
+`apps/sdl/tresenraya.png` (256×256, el mismo logotipo vectorial que la PWA, lo
+genera `tools/make_icons.py`). `cmake --install` los copia a
+`share/applications` y `share/icons/hicolor/256x256/apps`. El tarball añade
+`packaging/instalar.sh` y `LEEME.txt`: el instalador copia el binario a
+`~/.local/bin`, la entrada y el icono a `~/.local/share/...`, reescribe el
+`Exec` con la ruta absoluta y refresca las cachés del escritorio si existen.
+No pide root. El script del paquete lo prueba en un `HOME` de juguete dentro del
+contenedor.
+
+**Alternativas descartadas.** Un `.deb`/Flatpak (necesita más infraestructura
+y firma para algo que se instala con tres archivos); pedir que el usuario
+escriba el `.desktop` a mano (por qué el paquete iba a traerlo si no lo usa
+nadie).
+
+**Coste.** Un archivo de escritorio, un icono y un script corto. A cambio, el
+paquete se comporta como cualquier programa de escritorio.
+
+**Estado.** Aceptada.
+
+---
+
 ## Diagramas
 
 ### Módulos y dependencias

@@ -2,12 +2,96 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.1.0/) y
 [SemVer](https://semver.org/lang/es/). El proyecto se empaqueta como
-`tresenraya` (CPack) con versión **2.4.0**.
+`tresenraya` (CPack) con versión **2.5.0**.
 
 La idea de este proyecto salió de una versión de consola del mismo juego escrita
 por Leonardo (`github.com/Leonardo-dev02`). Todo el código de este repositorio es
 nuevo y propio: 9 librerías, 3 frontends, renderer vectorial propio, pruebas, CI
 y documentación.
+
+---
+
+## [2.5.0] — 2026-12-30 — Puzle diario, resultado compartible, modo demostración y más
+
+### Añadido
+
+- **Puzle diario**: un reto de ingenio, distinto del «reto diario»: una posición
+  3×3 con victoria forzada en 1 o 2 jugadas, la misma para todo el mundo
+  (semilla derivada de la fecha). Lo genera `ai::daily_puzzle`
+  (`libs/ai/src/puzzle.cpp`): se juegan 4-6 jugadas al azar con el RNG propio y
+  se busca, con búsqueda exhaustiva en un tablero diminuto, una posición en la
+  que la X —que mueve— gana en dos jugadas (o en una, si no aparece ninguna de
+  dos); `ai::has_forced_win` comprueba la victoria forzada. Se juega desde la
+  sexta tarjeta del menú o con la tecla `P`, contra la IA Normal; la revancha
+  repite la misma posición y el resultado descuenta las jugadas que ya trae el
+  puzle. El historial marca estas partidas con `p` y `stats::History` dice si
+  el puzle de hoy está resuelto, pendiente o fallado (se ve en el menú y en
+  `ESTADÍSTICAS`).
+- **Compartir resultado** (reto y puzle diario): botón `COMPARTIR` en el
+  resultado o tecla `C`. Abre un panel con el texto listo para pegar —juego,
+  tipo, fecha, resultado, jugadas, nivel y la secuencia de fichas— y lo copia
+  al portapapeles (`SDL_SetClipboardText` en escritorio, `navigator.clipboard`
+  en la web); si el navegador no deja, el texto se queda a la vista para
+  copiarlo a mano.
+- **Tema `CONTRASTE`**: negro y blanco con el par azul/ámbar, que se distingue
+  incluso con daltonismo, y sin medios tonos; para baja visión o mucha luz.
+  Está en la fila de tema del menú (cuatro píldoras) y en `CONFIGURACIÓN`.
+- **Espejo accesible en la web**: un `aria-live` (`role=status`) recibe el
+  estado de la partida (menú, turno, última jugada, pausa, resultado, modo
+  demostración) para lectores de pantalla, en el idioma activo.
+- **Botón «Instalar aplicación»** en la web: aparece cuando el navegador ofrece
+  `beforeinstallprompt`, lanza el diálogo de instalación y se esconde al
+  instalar.
+- **Modo demostración**: si el menú pasa 12 s sin que nadie toque nada, la IA
+  juega contra sí misma a pantalla completa (3×3, Normal, una partida nueva
+  cada vez que acaba). Cualquier tecla, clic o toque lo cierra y se descarta
+  (no se cuela al menú que hay debajo). En las pruebas E2E está desactivado.
+- **Mini-gráfico de actividad** en `ESTADÍSTICAS`: siete barras vectoriales,
+  una por día de la última semana (victorias en acento abajo, resto de
+  partidas arriba, número del día debajo y un aro en el día de hoy). Lo
+  alimenta `stats::History::last_days`.
+- **Icono y entrada de menú en Linux**: `apps/sdl/tresenraya.desktop` y
+  `apps/sdl/tresenraya.png` (lo genera `tools/make_icons.py`), que
+  `cmake --install` copia a `share/applications` y
+  `share/icons/hicolor/256x256/apps`. El paquete portable trae además
+  `instalar.sh` (instalación de usuario sin root, con el `Exec` reescrito a la
+  ruta absoluta) y `LEEME.txt`.
+- **`tools/medir_web.py`**: peso de lo que se descarga para arrancar y
+  milisegundos hasta el primer fotograma (`window.TTT_first_frame_ms`), con la
+  caché vacía en cada pasada.
+
+### Cambiado
+
+- **La web pesa menos**: todo el proyecto web se compila con `-Oz` (también las
+  librerías, no solo el ejecutable) y se enlaza con `-sENVIRONMENT=web` (fuera
+  el código de worker y node). El wasm baja de 954 KB a 893 KB y lo que se
+  descarga hasta el primer fotograma, de ~1,10 MB a ~1,01 MB.
+- La fuente vectorial gana el punto medio `·`, que se usaba en varios textos y
+  se dibujaba como un hueco.
+- `--captura` estrena los estados `puzzle`, `share` y `attract`;
+  `tools/capturas.py` genera 17 capturas y el job gráfico de CI prueba 13.
+
+### Corregido
+
+- `civil_from_days` (el cálculo de día anterior/siguiente del historial) se
+  equivocaba en enero y febrero: la racha de retos diarios se rompía al cruzar
+  el cambio de año. Arreglado, con prueba que cruza de diciembre a enero.
+
+### Pruebas
+
+- Suite nueva `fuzz` (`tests/test_fuzz.cpp`, ~17.700 comprobaciones
+  deterministas y sin ventana: corre también bajo ASan/UBSan): los
+  decodificadores que reciben bytes de fuera (`record::deserialize` y
+  `net::decode`) con basura aleatoria, bloques con la suma de comprobación
+  recalculada a propósito, prefijos truncados, bytes añadidos al final y bits
+  cambiados de uno en uno. Lo que se acepta cumple las invariantes del formato
+  y se vuelve a serializar exactamente igual.
+- `test_stats`: ventana de 7 días, cruces de mes y de año, puzles que cuentan y
+  racha diaria en enero.
+- `test_ai`: generador de puzles (60 semillas, solución, determinismo).
+- `test_flujo`: puzle completo + compartir + estadísticas, y modo demostración
+  (arranque por inactividad, la IA mueve sola, la tecla cierra la demo sin
+  abrir el reto diario). **12 suites** en total.
 
 ---
 
@@ -452,10 +536,11 @@ python3 tools/cobertura.py build                  # cobertura
 - Sin build system, sin pruebas, sin CI, sin licencia y sin dependencias.
 
 Este proyecto lo sustituye por completo: 9 librerías, 3 frontends, renderer
-vectorial propio, 11 suites, CI y documentación, todo escrito desde cero.
+vectorial propio, 12 suites, CI y documentación, todo escrito desde cero.
 
 ---
 
+[2.5.0]: https://github.com/omarPVP123131/TicTacToe/releases/tag/v2.5.0
 [2.4.0]: https://github.com/omarPVP123131/TicTacToe/releases/tag/v2.4.0
 [2.3.0]: https://github.com/omarPVP123131/TicTacToe/releases/tag/v2.3.0
 [2.2.0]: https://github.com/omarPVP123131/TicTacToe/releases/tag/v2.2.0

@@ -102,6 +102,10 @@ con estado (su generador), no una función con `rand()` global.
 - `src/engine.cpp` — implementación: `random_move`, `win_or_block`, `minimax`,
   `minimax_value`. El minimax **separa valor de jugada** (negamax): confundir
   ambos fue el bug que dejaba que la IA perdiera.
+- `include/ai/puzzle.hpp` / `src/puzzle.cpp` — **generador de puzles diarios**:
+  `daily_puzzle(seed)` devuelve una posición 3×3 con victoria forzada en 1 o 2
+  jugadas (semilla → mismas jugadas de partida, búsqueda exhaustiva) y
+  `has_forced_win(board, player, depth)` comprueba si la hay. Sin E/S.
 
 ### `libs/game/` — sesión de juego
 **Responsabilidad:** la sesión: tablero + turno + historial + estado. Valida
@@ -145,7 +149,11 @@ calcular estadísticas por nivel de dificultad. Guarda el historial en
 El jugador se considera la X: ganar la X es victoria, perder la O es derrota.
 
 - `include/stats/history.hpp` / `src/history.cpp` — `History`, `GameResult`,
-  `LevelStats`; `save()`/`load()` y `stats_for(level)`.
+  `LevelStats`, `DayStat`; `save()`/`load()`, `stats_for(level)`,
+  `daily_streak`/`daily_played`, `puzzle_solved`/`puzzle_played` y
+  `last_days(today, days)` (actividad por día, para el mini-gráfico). El
+  formato de texto es versionado hacia atrás: `<fecha> <X|O|D> <F|N|I>
+  <ficha> [d] [p] [m=<lado>x<k>:<jugadas>]` (`d` reto diario, `p` puzle).
 
 ### `libs/sound/` — sintetizador de efectos
 **Responsabilidad:** generar efectos de sonido (tick, click, victory, draw) como
@@ -270,11 +278,20 @@ navegador (no hay sockets UDP) y lo avisa en el menú.
   sus referencias (`--update-screenshots` las regenera).
 - `tools/capturas.py` — regenera las capturas de escritorio `screenshots/*.png`
   con el modo `--captura` del frontend SDL (datos de ejemplo fijos).
-- `tools/make_icons.py` — genera los iconos de la PWA (`apps/web/pwa/`) desde
-  el logotipo del juego (Pillow, determinista).
+- `tools/make_icons.py` — genera los iconos de la PWA (`apps/web/pwa/`) y el
+  icono de escritorio (`apps/sdl/tresenraya.png`) desde el logotipo del juego
+  (Pillow, determinista).
+- `tools/medir_web.py` — mide el arranque de la web: peso de `index.html`,
+  `index.js` e `index.wasm` y milisegundos hasta el primer fotograma
+  (`window.TTT_first_frame_ms`), con la caché vacía en cada pasada.
 - `CMakeLists.txt` raíz — además de reunir librerías y apps, añade
-  `install()` (`~/.local/bin` + `~/.local/share/tresenraya`) y `CPack`
-  (`cpack --config build/CPackConfig.cmake` → `.zip`/`.tar.gz`).
+  `install()` (`~/.local/bin`, `~/.local/share/tresenraya` y, si hay frontend
+  SDL, la entrada `.desktop` y el icono en `share/applications` y
+  `share/icons/hicolor/...`) y `CPack` (`cpack --config build/CPackConfig.cmake`
+  → `.zip`/`.tar.gz`).
+- `packaging/instalar.sh` + `packaging/LEEME.txt` — instalador de usuario del
+  paquete Linux (sin root) y sus instrucciones; los copia
+  `scripts/build-linux-portable.sh` dentro del tarball.
 - `.github/workflows/` — `ci.yml` (5 trabajos) y `web.yml` (Emscripten → Pages).
 
 ## Reglas de arquitectura (no romperlas)

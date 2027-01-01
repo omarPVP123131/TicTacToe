@@ -11,10 +11,10 @@
 |---|---|---|
 | **Libs** (`libs/`) | ✅ 9 librerías | `domain` (reglas N×N-K), `rng` (PRNG propio), `ai` (minimax alpha-beta), `game` (sesión), `record` (serialización v2), `sound` (sintetizador de fx), `stats` (historial/estadísticas), `net` (red LAN/UDP), `i18n` (textos ES/EN con cambio de idioma en caliente). Sin dependencias monolíticas. |
 | **Apps** (`apps/`) | ✅ completo | `console` (terminal, N×N-K), `sdl` (SDL2: interfaz vectorial, 6 estados, configuración, netplay fiable, ventana redimensionable), `web` (WebAssembly + Pages, mismo controlador, persistencia en `localStorage`). |
-| **Pruebas** | ✅ 11 suites, todas pasan | Una por librería: domain, rng, ai, game, record, sound, stats, net, netplay (dos procesos reales + escenario determinista con reloj falso), i18n (idioma en caliente y claves completas) y flujo (controlador UI, 81 comprobaciones). |
+| **Pruebas** | ✅ 12 suites, todas pasan | Una por librería: domain, rng, ai, game, record, sound, stats, net, netplay (dos procesos reales + escenario determinista con reloj falso), i18n (idioma en caliente y claves completas), **fuzz** (decodificadores `record`/`net` con bytes basura) y flujo (controlador UI, 111 comprobaciones). |
 | **Reproducibilidad** | ✅ verificada | Misma semilla = misma partida byte a byte. Formato de registro propio con suma. Compilación determinista. |
 | **CI** | ✅ 6 jobs + web | gcc/clang con `-Werror` (y consola con idioma en caliente), SDL2 con capturas headless (6 estados en español e inglés, 16:9, ALTA), netplay de extremo a extremo (2 instancias), **ASan + UBSan**, **cobertura con gcov**, **Windows (MSVC + Winsock2)**, determinismo de compilación, build web (Emscripten). |
-| **Documentación** | ✅ | `docs/ARQUITECTURA.md`, `docs/DECISIONES.md` (18 ADR + diagramas), `docs/REPRODUCIBILIDAD.md`, `docs/GUIAS.md`, `README.md`, `CONTRIBUTING.md`, `LICENSE`. |
+| **Documentación** | ✅ | `docs/ARQUITECTURA.md`, `docs/DECISIONES.md` (25 ADR + diagramas), `docs/REPRODUCIBILIDAD.md`, `docs/GUIAS.md`, `README.md`, `CONTRIBUTING.md`, `LICENSE`. |
 
 ## 1. Decisiones arquitectónicas (ya cerradas)
 
@@ -206,6 +206,32 @@ idéntico para todo el mundo, **IA vs IA**, una interfaz más accesible y que el
       diario, espectador, ayuda, pausa, E2E visual), `docs/GUIAS.md`,
       `docs/ARQUITECTURA.md`, ADR-17 (PWA) y ADR-18 (E2E visual).
 
+### Hito J — Puzle diario, compartir, demostración y remates (v2.5) ✅ hecho
+
+Lo que se pidió después de v2.4: **todas** las ideas de la lista a la vez.
+
+- [x] **Tema `CONTRASTE`** (negro/blanco + azul/ámbar, sin medios tonos) en la
+      fila de tema del menú (4 píldoras) y en `CONFIGURACIÓN`.
+- [x] **Espejo accesible** en la web: `aria-live` con el estado de la partida
+      (menú, turno, última jugada, pausa, resultado, modo demostración).
+- [x] **Botón «Instalar aplicación»** en la web (`beforeinstallprompt`).
+- [x] **Puzle diario**: `ai::daily_puzzle` / `ai::has_forced_win`, sexta
+      tarjeta del menú (tecla `P`), marca `p` en el historial y estado del puzle
+      de hoy en menú y estadísticas.
+- [x] **Compartir resultado** (botón y tecla `C`): panel con el texto y la
+      secuencia de jugadas, copia al portapapeles con reserva manual.
+- [x] **Mini-gráfico de actividad** de 7 días en `ESTADÍSTICAS`
+      (`stats::History::last_days`).
+- [x] **Modo demostración**: IA contra IA tras 12 s de menú sin tocar nada.
+- [x] **Fuzz/propiedades** de los decodificadores `record` y `net`
+      (`tests/test_fuzz.cpp`, ~17.700 comprobaciones, también bajo ASan).
+- [x] **Web más ligera**: `-Oz` en todo + `-sENVIRONMENT=web` y
+      `tools/medir_web.py` (peso y milisegundos hasta el primer fotograma).
+- [x] **Paquete Linux**: `.desktop` + icono + `instalar.sh` de usuario y
+      `LEEME.txt` dentro del tarball.
+- [x] **Documentación**: CHANGELOG 2.5.0, README es/en, `docs/GUIAS.md`,
+      `docs/ARQUITECTURA.md`, ADR-19 a ADR-25 y backlog.
+
 ## 3. Backlog listo para copiar como Issues
 
 | # | Título | Etiqueta | Hito |
@@ -269,6 +295,15 @@ idéntico para todo el mundo, **IA vs IA**, una interfaz más accesible y que el
 | 57 | IA vs IA (modo espectador) desde el menú y `--espectador` en consola | `feature` | I ✅ |
 | 58 | Accesibilidad y UX: pantalla `CÓMO JUGAR`, pausa, `prefers-reduced-motion`, vibración táctil, más atajos | `ux` | I ✅ |
 | 59 | E2E visual en CI: capturas deterministas (`?e2e=1`) comparadas contra `screenshots/web/` | `infra` | I ✅ |
+| 60 | Tema `CONTRASTE` (daltonismo / baja visión) en menú y configuración | `ux` | J ✅ |
+| 61 | Espejo accesible en la web (`aria-live`) y botón «Instalar aplicación» | `a11y` | J ✅ |
+| 62 | Puzle diario con victoria forzada generada por semilla (`ai::daily_puzzle`) | `feature` | J ✅ |
+| 63 | Compartir resultado del reto/puzle como texto (portapapeles con reserva) | `feature` | J ✅ |
+| 64 | Mini-gráfico de actividad de 7 días en `ESTADÍSTICAS` | `ux` | J ✅ |
+| 65 | Modo demostración: IA contra IA si el menú se queda solo 12 s | `ux` | J ✅ |
+| 66 | Fuzz determinista de los decodificadores `record` y `net` | `test` | J ✅ |
+| 67 | Web más ligera: `-Oz` + `-sENVIRONMENT=web` y `tools/medir_web.py` | `perf` | J ✅ |
+| 68 | Paquete Linux con `.desktop`, icono e instalador de usuario | `infra` | J ✅ |
 
 ## 4. Lo que **no** vamos a hacer (a propósito)
 

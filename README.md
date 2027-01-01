@@ -49,7 +49,8 @@ Ventana 16:9 (letterbox, escena 560×780 escalada sin deformar):
   tecla `L`. También cambia la página web (título, pista y pie) y la consola
   (opción `5`). El idioma se guarda en `configuracion.txt` y se puede fijar
   desde la línea de comandos (`--idioma en`).
-- **Configuración gráfica** en la propia interfaz: tema (oscuro / claro / retro),
+- **Configuración gráfica** en la propia interfaz: tema (oscuro / claro / retro /
+  **contraste**),
   fondo animado, animaciones, calidad (normal o **alta con supersampling 2×**),
   contador de nodos de la IA, sonido, tamaño del tablero, K e **idioma**. Los
   cambios se aplican al instante y se guardan solos en `configuracion.txt`.
@@ -68,14 +69,20 @@ Ventana 16:9 (letterbox, escena 560×780 escalada sin deformar):
   se abre con el botón `?` del menú o con `H` (o `F1`).
 - **Atajos de teclado**: `1-9` y flechas + `Enter` (jugar), `Z` deshacer, `N`
   nueva, `P` pausa, `V` repetición, `R` revancha, `L` idioma, `T` tema, `D` reto
-  diario, `A` IA vs IA, `H` ayuda, `ESC` menú.
+  diario, `P` puzle diario, `A` IA vs IA, `C` compartir resultado, `H` ayuda,
+  `ESC` menú.
 - **Accesibilidad y movimiento reducido**: la interfaz respeta
   `prefers-reduced-motion` del sistema (se apagan barridos, confeti, rebotes y
-  el vaivén del fondo; los cambios de estado siguen siendo instantáneos) y
-  vibra en móvil al colocar una ficha y al ganar (solo en dispositivos
-  táctiles y con el sonido activado).
+  el vaivén del fondo; los cambios de estado siguen siendo instantáneos), vibra
+  en móvil al colocar una ficha y al ganar (solo en dispositivos táctiles y con
+  el sonido activado) y tiene un **tema de alto contraste** (negro y blanco con
+  el par azul/ámbar, distinguible con daltonismo, sin medios tonos). En la web,
+  un `aria-live` va contando el estado de la partida (turno, última jugada,
+  pausa, resultado) para lectores de pantalla.
 - **Historial y estadísticas** por nivel en `historial.txt` (librería `stats`),
-  con pantalla `ESTADISTICAS`.
+  con pantalla `ESTADISTICAS`: barras de victorias por nivel, totales, racha del
+  reto diario, estado del puzle de hoy y un **mini-gráfico de actividad** con una
+  barra por día de los últimos siete días.
 - **Reto diario**: cada día hay un único reto, **el mismo para todo el mundo**:
   tablero 3×3 y IA Normal con una semilla derivada de la fecha (FNV-1a), así que
   las respuestas de la IA también se repiten. Si se gana, se anota la **racha de
@@ -84,6 +91,19 @@ Ventana 16:9 (letterbox, escena 560×780 escalada sin deformar):
 - **IA vs IA (modo espectador)**: las dos fichas las mueve la máquina, para ver
   jugar a la IA o para pruebas automáticas (`--espectador --rondas N` en la
   versión de escritorio). Esas partidas no cuentan en las estadísticas.
+- **Puzle diario**: un reto de ingenio distinto del «reto diario»: una posición
+  3×3 con **victoria forzada en 1 o 2 jugadas**, la misma para todo el mundo
+  (semilla derivada de la fecha). Lo genera `ai::daily_puzzle` con búsqueda
+  exhaustiva; se juega desde la sexta tarjeta del menú o con `P`, contra la IA
+  Normal, y la revancha repite la misma posición. `ESTADISTICAS` y el menú
+  dicen si el puzle de hoy está resuelto, pendiente o fallado.
+- **Compartir resultado**: en el resultado del reto o del puzle diario, el botón
+  `COMPARTIR` (o `C`) abre un panel con el texto listo para pegar —juego, tipo,
+  fecha, resultado, jugadas, nivel y la secuencia de fichas— y lo copia al
+  portapapeles (en la web, si el navegador no deja, se queda a la vista).
+- **Modo demostración**: si el menú pasa 12 s sin que nadie toque nada, la IA
+  juega contra sí misma a pantalla completa; cualquier tecla, clic o toque lo
+  cierra y vuelve al menú tal cual estaba.
 - **Repetición de partidas**: cada entrada del historial guarda también sus
   jugadas; desde `ESTADISTICAS` (clic en una partida) o con la tecla `V` en la
   pantalla de resultado se puede **volver a ver la partida jugada a jugada**
@@ -220,7 +240,8 @@ O de un solo comando: `scripts/run.sh` (compila y abre el juego), `scripts/run.s
 ### Captura headless (para CI y pruebas visuales)
 
 ```bash
-# Estados: menu, playing, result, stats, settings, online (+ tema 0|1|2)
+# Estados: menu, playing, result, stats, settings, online, replay, help, paused,
+#           spectator, puzzle, share, attract (+ tema 0|1|2|3)
 SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
   ./build/apps/sdl/tresenraya_sdl --captura captura.bmp menu
 SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
@@ -273,17 +294,20 @@ Cada ejecución de CI deja dos paquetes listos para usar, con su SHA-256:
 
 | Plataforma | Archivo | Cómo se juega |
 |---|---|---|
-| Linux x86_64 | `tresenraya-2.4.0-linux-x86_64.tar.gz` | `tar xzf … && ./tresenraya_sdl` |
-| Windows x86_64 | `tresenraya-2.4.0-windows-x86_64.zip` | descomprimir y ejecutar `tresenraya_sdl.exe` |
+| Linux x86_64 | `tresenraya-2.5.0-linux-x86_64.tar.gz` | `tar xzf … && ./instalar.sh` (o `./tresenraya_sdl`) |
+| Windows x86_64 | `tresenraya-2.5.0-windows-x86_64.zip` | descomprimir y ejecutar `tresenraya_sdl.exe` |
 
 - **Descargar**: pestaña **Actions** → última ejecución → *Artifacts* →
   `binarios-linux-x86_64` / `binarios-windows-x86_64` (la web va en `web-jugable`).
-- **Versiones**: al subir una etiqueta `v*` (p. ej. `v2.4.0`) el workflow
+- **Versiones**: al subir una etiqueta `v*` (p. ej. `v2.5.0`) el workflow
   `.github/workflows/binarios.yml` crea la **Release** con los dos binarios
   adjuntos: <https://github.com/omarPVP123131/TicTacToe/releases>.
 - Cada paquete lleva `tresenraya_sdl`, `tresenraya_console` y `doc/` con
   `README.md`, `LICENSE`, `CHANGELOG.md`, `CONTRIBUTING.md`, `PLAN.md` y los
-  cuatro documentos (arquitectura, guías, decisiones, reproducibilidad).
+  cuatro documentos (arquitectura, guías, decisiones, reproducibilidad). El de
+  Linux añade `instalar.sh` (instalación de usuario sin root: binario en
+  `~/.local/bin`, entrada del menú y icono en `~/.local/share/...`), `LEEME.txt`
+  y `share/` con el `.desktop` y el icono.
 - Integridad: `sha256sum -c *.sha256` (Linux) o
   `Get-FileHash … -Algorithm SHA256` (Windows).
 - Los ejecutables llevan SDL2 **estático** (y en Linux también `libstdc++` y
@@ -300,18 +324,21 @@ Cada ejecución de CI deja dos paquetes listos para usar, con su SHA-256:
 ctest --test-dir build --output-on-failure
 ```
 
-11 suites: `domain` (reglas N×N-K), `rng` (determinismo), `ai` (invencibilidad +
-alpha-beta), `game` (turnos/deshacer), `record` (byte a byte + suma), `sound`
-(WAV válido y determinista), `stats` (historial y estadísticas), `net`
-(empaquetado + loopback UDP), `netplay` (dos procesos reales juegan una partida
-por UDP + escenario determinista con reloj falso: ACK, reintento, deduplicado,
-timeout y reconexión), `i18n` (cambio de idioma en caliente y claves completas en
-los dos idiomas) y `flujo` (el controlador completo: partida contra la IA,
-deshacer, revancha, estadísticas, configuración ida y vuelta, idioma, ratón/teclado
-y geometría de ventana; solo si hay SDL2).
+12 suites: `domain` (reglas N×N-K), `rng` (determinismo), `ai` (invencibilidad +
+alpha-beta y generador de puzles), `game` (turnos/deshacer), `record` (byte a
+byte + suma), `stats` (historial, estadísticas y ventana de 7 días), `sound` (WAV
+válido y determinista), `net` (empaquetado + loopback UDP), `netplay` (dos
+procesos reales juegan una partida por UDP + escenario determinista con reloj
+falso: ACK, reintento, deduplicado, timeout y reconexión), `i18n` (cambio de
+idioma en caliente y claves completas en los dos idiomas), **`fuzz`** (propiedades
+de los decodificadores `record` y `net` con bytes basura: aleatorios, truncados,
+con la suma recalculada, con bytes de más y con un bit cambiado; sin ventana, corre
+bajo ASan) y `flujo` (el controlador completo: partida contra la IA, deshacer,
+revancha, estadísticas, configuración ida y vuelta, idioma, puzle, compartir, modo
+demostración, ratón/teclado y geometría de ventana; solo si hay SDL2).
 
-En total son **2 861 comprobaciones**. La cobertura se mide con
-`python3 tools/cobertura.py build` (gcov, sin lcov).
+En total son **21 857 comprobaciones** (17 753 de ellas del fuzz). La cobertura se
+mide con `python3 tools/cobertura.py build` (gcov, sin lcov).
 
 La versión web añade su propia prueba en Chromium headless
 (`tools/web_smoke.py`): PWA (manifest y service worker), una partida completa,
@@ -379,8 +406,12 @@ La versión **WebAssembly** se compila con Emscripten y se publica en **GitHub P
 > consola del navegador enseña qué renderer se está usando (`Renderer: opengles2`
 > o `Renderer: software`).
 >
-> Es una **PWA**: se instala como app (icono en la barra de direcciones o «Añadir
-> a pantalla de inicio» en el móvil) y **funciona sin conexión** (service worker).
+> Es una **PWA**: se instala como app (botón «Instalar aplicación», icono en la
+> barra de direcciones o «Añadir a pantalla de inicio» en el móvil) y **funciona
+> sin conexión** (service worker). Todo el proyecto web se compila con `-Oz`
+> (también las librerías): el wasm pesa ~0,9 MB y lo que se descarga hasta el
+> primer fotograma, ~1 MB; `python3 tools/medir_web.py --web-dir build/web` lo
+> mide (peso y milisegundos hasta el primer fotograma).
 
 ### Compilar la versión web en local
 
@@ -426,9 +457,10 @@ publicar en Pages.
 
 ## Changelog
 
-Ver [`CHANGELOG.md`](CHANGELOG.md): todo lo que cambió hasta la v2.4.0 (9
+Ver [`CHANGELOG.md`](CHANGELOG.md): todo lo que cambió hasta la v2.5.0 (9
 librerías, 3 frontends, netplay fiable, ventana redimensionable, selector de
-idioma, PWA instalable, reto diario, repetición, web verificada y CI completo).
+idioma, PWA instalable, reto y puzle diario, repetición, resultado compartible,
+modo demostración, web verificada y CI completo).
 
 ## Inspiración
 

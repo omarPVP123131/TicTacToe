@@ -54,25 +54,30 @@ cmake --build build -j4
 ### Binarios ya compilados (CI)
 
 `binarios.yml` deja paquetes listos para jugar **al etiquetar una versión**
-(`git tag v2.4.0 && git push origin v2.4.0`) o lanzándolo a mano desde la
+(`git tag v2.5.0 && git push origin v2.5.0`) o lanzándolo a mano desde la
 pestaña Actions (*Run workflow*). No corre en cada push: el binario ya se
 compila y se prueba en `ci.yml`, y repetirlo era el mismo trabajo dos veces.
 
 | Plataforma | Archivo | Uso |
 |---|---|---|
-| Linux x86_64 | `tresenraya-2.4.0-linux-x86_64.tar.gz` | `tar xzf … && ./tresenraya_sdl` |
-| Windows x86_64 | `tresenraya-2.4.0-windows-x86_64.zip` | descomprimir y ejecutar `tresenraya_sdl.exe` |
+| Linux x86_64 | `tresenraya-2.5.0-linux-x86_64.tar.gz` | `tar xzf … && ./instalar.sh` (o `./tresenraya_sdl`) |
+| Windows x86_64 | `tresenraya-2.5.0-windows-x86_64.zip` | descomprimir y ejecutar `tresenraya_sdl.exe` |
 
 - **Artefactos**: pestaña Actions → última ejecución → *Artifacts* →
   `binarios-linux-x86_64` / `binarios-windows-x86_64` (y `web-jugable`).
-- **Release**: al subir una etiqueta `v*` (p. ej. `v2.4.0`) se publica una
+- **Release**: al subir una etiqueta `v*` (p. ej. `v2.5.0`) se publica una
   Release con los dos binarios y sus `*.sha256`:
   <https://github.com/omarPVP123131/TicTacToe/releases>.
 - Verificar: `sha256sum -c *.sha256` (Linux) / `Get-FileHash … -Algorithm SHA256` (Windows).
 - Contenido del paquete: `tresenraya_sdl` y `tresenraya_console`, más `doc/`
   con `README.md`, `PLAN.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `LICENSE` y
   los cuatro documentos (`ARQUITECTURA`, `GUIAS`, `REPRODUCIBILIDAD`,
-  `DECISIONES`).
+  `DECISIONES`). El paquete Linux añade `share/applications/tresenraya.desktop`
+  e `share/icons/hicolor/256x256/apps/tresenraya.png` (entrada del menú e
+  icono), `instalar.sh` (instalación de usuario sin root: copia el binario a
+  `~/.local/bin`, la entrada y el icono a `~/.local/share/...` y reescribe el
+  `Exec` con la ruta absoluta) y `LEEME.txt` con los pasos. El script del
+  paquete prueba el instalador en un `HOME` de juguete dentro del contenedor.
 - SDL2 va **estático** (y en Linux `libstdc++`/`libgcc` también): no hace falta
   instalar nada.
 - **Portabilidad del binario Linux**: se compila dentro de un contenedor
@@ -85,8 +90,9 @@ compila y se prueba en `ci.yml`, y repetirlo era el mismo trabajo dos veces.
 ### Captura headless (para CI y pruebas visuales)
 
 ```bash
-# Los 10 estados de la interfaz (+ tema opcional 0 oscuro, 1 claro, 2 retro).
-for state in menu playing result stats settings online replay help paused spectator; do
+# Los 13 estados de la interfaz (+ tema opcional 0 oscuro, 1 claro, 2 retro,
+# 3 alto contraste).
+for state in menu playing result stats settings online replay help paused spectator puzzle share attract; do
   SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
     ./build/apps/sdl/tresenraya_sdl --captura "captura_${state}.bmp" "$state"
 done
@@ -198,8 +204,10 @@ empiezan una partida nueva con el tablero limpio. Cada instancia lleva una
 - **Pruebas automáticas**: `ctest --test-dir build --output-on-failure`.
   Hay una suite por librería: `test_domain`, `test_rng`, `test_ai`,
   `test_session`, `test_serializer`, `test_sound`, `test_stats`, `test_net`,
-  `test_netplay` (dos procesos UDP), `test_i18n` (textos ES/EN) y `test_flujo`
-  (controlador UI, si hay SDL2).
+  `test_netplay` (dos procesos UDP), `test_i18n` (textos ES/EN), `test_fuzz`
+  (propiedades de los decodificadores `record` y `net` con bytes basura; sin
+  ventana, pensada para correr también bajo ASan) y `test_flujo` (controlador
+  UI, si hay SDL2).
 - **Capturas visuales**: el modo `--captura` renderiza un fotograma sin pantalla.
 - **Reproducibilidad**: `docs/REPRODUCIBILIDAD.md`.
 - **Cobertura** (sin lcov): `python3 tools/cobertura.py build` tras compilar
@@ -218,7 +226,15 @@ empiezan una partida nueva con el tablero limpio. Cada instancia lleva una
 
   SDL2 no se compila: entra el puerto de emscripten (`-sUSE_SDL=2`). El resultado
   son tres ficheros (`index.html`, `index.js`, `index.wasm`) que se sirven tal
-  cual desde cualquier hosting estático. Si el build falla con «SDL2 no
+  cual desde cualquier hosting estático.
+
+  **Peso y arranque**: todo el proyecto web se compila con `-Oz` (también las
+  librerías) y se enlaza con `-sENVIRONMENT=web`, así que el wasm pesa ~0,9 MB
+  y lo que se descarga hasta el primer fotograma es ~1 MB. Para medirlo:
+  `python3 tools/medir_web.py --web-dir build/web` (peso de `index.html`,
+  `index.js` e `index.wasm`, y milisegundos hasta `window.TTT_first_frame_ms`,
+  que el frontend pone tras el primer fotograma, con la caché vacía en cada
+  pasada). Si el build falla con «SDL2 no
   encontrado», estás compilando fuera de Emscripten: entonces sí vale
   `SDL2_STATIC_DIR`.
 
