@@ -115,14 +115,20 @@ serializable, y por tanto reproducible.
 - `include/game/session.hpp` — API pública: `Move`, `Session`.
 - `src/session.cpp` — implementación.
 
-### `libs/record/` — serialización binaria
+### `libs/record/` — serialización binaria y SVG
 **Responsabilidad:** grabar y reproducir partidas en un formato binario propio,
-versionado, con suma de comprobación. Trabaja sobre bloques de bytes; los
-frontends se encargan de leer/escribir archivos.
+versionado, con suma de comprobación, y exportar un tablero como dibujo
+vectorial. Trabaja sobre bloques de bytes; los frontends se encargan de
+leer/escribir archivos.
 
 - `include/record/serializer.hpp` — API pública: `Record`, `Bytes`,
   `serialize`, `deserialize`, `reproduce`, `read_file`, `write_file`.
 - `src/serializer.cpp` — implementación del formato. Ver `REPRODUCIBILIDAD.md`.
+- `include/record/svg.hpp` / `src/svg.cpp` — `board_to_svg(board, title,
+  caption)`: un tablero N×N como SVG de 480×560 escrito a mano (sin librerías):
+  casillas redondeadas, cruces y círculos de trazo, y pie con título y subtítulo
+  escapados para XML. Determinista: el mismo tablero da siempre el mismo texto
+  (lo usan la tecla `E` del resultado y `tests/test_serializer.cpp`).
 
 ### `libs/net/` — red local (LAN)
 **Responsabilidad:** descubrimiento y comunicación entre dos instancias del
@@ -150,8 +156,10 @@ El jugador se considera la X: ganar la X es victoria, perder la O es derrota.
 
 - `include/stats/history.hpp` / `src/history.cpp` — `History`, `GameResult`,
   `LevelStats`, `DayStat`; `save()`/`load()`, `stats_for(level)`,
-  `daily_streak`/`daily_played`, `puzzle_solved`/`puzzle_played` y
-  `last_days(today, days)` (actividad por día, para el mini-gráfico). El
+  `daily_streak`/`daily_played`, `puzzle_solved`/`puzzle_played`,
+  `last_days(today, days)` (actividad por día, para el mini-gráfico), `clear()`
+  y `to_csv()` (historial a CSV, para `--exportar`), y los días de calendario
+  `prev_day`/`next_day` (con el algoritmo de Hinnant, sin zona horaria). El
   formato de texto es versionado hacia atrás: `<fecha> <X|O|D> <F|N|I>
   <ficha> [d] [p] [m=<lado>x<k>:<jugadas>]` (`d` reto diario, `p` puzle).
 
@@ -213,8 +221,9 @@ divide en capas para que cambiar la interfaz no toque la lógica:
   `i18n` (español / inglés). Solo consume `ui.hpp` y `game::Session`.
 - `src/app.hpp/.cpp` — **controlador**: máquina de pantallas, entrada
   (ratón/teclado/foco), turnos de la IA con pausa, revancha, deshacer,
-  historial, configuración (`configuracion.txt`) y red. No dibuja ni abre
-  ventanas: el mismo código lo usan el frontend SDL y el web.
+  historial, configuración (`configuracion.txt`), **partida a medias**
+  (`partida.txt`, ver ADR-26) y red. No dibuja ni abre ventanas: el mismo código
+  lo usan el frontend SDL y el web.
 - `src/netplay.hpp/.cpp` — **lógica del juego en red** sobre `libs/net`
   (protocolo v2): descubrimiento (HELLO broadcast o directo con `--unir`),
   handshake `HELLO`/`HELLO_ACK`, reparto de roles (el id mayor es la X),
@@ -233,7 +242,7 @@ divide en capas para que cambiar la interfaz no toque la lógica:
   presentaciones (`app.render → [ss 2×] → scene_tex → ventana`), bucle de
   eventos (con traducción de ratón) y modos de línea de comandos (`--captura`,
   `--gif`, `--puerto`, `--unir`, `--autopiloto`, `--tema`, `--tablero`,
-  `--calidad`, `--ventana`).
+  `--calidad`, `--ventana`, `--exportar`).
 
 ### `apps/web/`
 **Responsabilidad:** la misma interfaz que SDL, compilada a **WebAssembly** con

@@ -2,12 +2,78 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.1.0/) y
 [SemVer](https://semver.org/lang/es/). El proyecto se empaqueta como
-`tresenraya` (CPack) con versión **2.5.0**.
+`tresenraya` (CPack) con versión **2.6.0**.
 
 La idea de este proyecto salió de una versión de consola del mismo juego escrita
 por Leonardo (`github.com/Leonardo-dev02`). Todo el código de este repositorio es
 nuevo y propio: 9 librerías, 3 frontends, renderer vectorial propio, pruebas, CI
 y documentación.
+
+---
+
+## [2.6.0] — 2026-12-30 — Partida a medias, puzle libre y de ayer, más estadísticas y exportar
+
+### Añadido
+
+- **Partida a medias: guardar y reanudar.** La partida en curso se vuelca a
+  `partida.txt` después de cada jugada (la del jugador y la de la máquina) y
+  el menú ofrece un botón **CONTINUAR** (tecla `C`) para retomarla: mismo
+  tablero, mismas jugadas, mismo marcador, modo, nivel, semilla del puzle y
+  fecha del reto. Al leer, las jugadas se validan de verdad (se reproducen en
+  un tablero nuevo: tienen que ser legales y dejar la partida sin terminar); un
+  archivo corrupto se ignora sin romper el arranque. La partida a medias se
+  borra al terminar, al empezar otra o al pedir revancha, y no se guarda en
+  online, en modo espectador ni en las capturas. En la web vive en
+  `localStorage['ttt_save']`, así que recargar la página no pierde la partida.
+- **Puzle libre** (tecla `O` en el menú): el mismo generador con una semilla al
+  azar; no cuenta para el puzle de hoy ni para la racha.
+- **Puzle de ayer** (tecla `Y`): el puzle del día anterior (semilla de la fecha
+  anterior); se juega igual que el diario y tampoco cuenta para el de hoy.
+- **Pista del puzle**: botón `PISTA` en la barra superior o tecla `H` (en el
+  puzle) dibuja un aro pulsante en la casilla de la solución; caduca al mover.
+- **Segunda página de `ESTADISTICAS`** (flechas de la cabecera, o `Enter` sobre
+  ellas): *resumen por modo* (contra la IA, reto diario y puzle: ganadas,
+  perdidas, empates y barra de victorias) y *calendario de los últimos 28 días*
+  (cuatro semanas de casillas: ganado, jugado o sin jugar).
+- **Exportar el historial a CSV**: `--exportar <archivo.csv>` (o `--export`)
+  escribe una fila por partida con fecha, resultado, nivel, ganador, modo y
+  jugadas, sin abrir ventana.
+- **Exportar el tablero a SVG**: tecla `E` en la pantalla de resultado escribe
+  `tablero-AAAA-MM-DD.svg` junto al historial (vectorial, 480×560, con título y
+  pie); lo genera `record::board_to_svg`, sin dependencias y determinista.
+- **«POR DEFECTO» en `CONFIGURACION`**: restaura los ajustes de fábrica (tema,
+  tablero, K, idioma…).
+- **«BORRAR» en `ESTADISTICAS`**: vacía el historial con confirmación en dos
+  clics (el botón pasa a `¿SEGURO?`; `ESC` lo desarma).
+- **Compartir con el menú del sistema** en la web: `navigator.share` manda el
+  texto del reto/puzle al menú del navegador o del móvil; si el usuario cierra
+  ese menú o el navegador no lo soporta, se vuelve al portapapeles de siempre.
+
+### Cambiado
+
+- El subtítulo del menú sube 10 px y ya no lo tapa la primera tarjeta; la ayuda
+  gana una cuarta línea por tarjeta con los atajos nuevos (`C` seguir, `O`
+  libre, `Y` ayer, `H` pista) y el pie de `ESTADÍSTICAS` explica cómo cambiar
+  de página.
+- `--captura` estrena los estados `continuar` y `stats2`; `tools/capturas.py`
+  genera **20** capturas y el job gráfico de CI prueba 20 estados.
+- **CI**: el job gráfico ya no solo sube las capturas: las **compara** con las
+  de `screenshots/` (`tools/comparar_capturas.py`, diferencia media ≤ 1 y
+  ≤ 0,2 % de píxeles a más de 32 niveles), así una pantalla en blanco o
+  descuadrada pone el run rojo. Además se cachean `ccache` (jobs de compilación)
+  y `emsdk` (job web).
+- `stats::prev_day` y `stats::next_day` pasan a ser API pública de `stats` (los
+  usa el puzle de ayer y el calendario).
+
+### Pruebas
+
+- `test_flujo` llega a **180 comprobaciones**: partida a medias con reinicio
+  real (otra instancia lee el archivo), archivo corrupto, puzle de ayer, página
+  2 de estadísticas y exportación SVG.
+- `test_serializer`: 13 comprobaciones nuevas del SVG (XML escapado, número de
+  casillas y fichas, determinismo, 5×5).
+- `test_stats`: CSV y borrado de historial (75 comprobaciones).
+- En total **21 950 comprobaciones** en 12 suites (17 753 del fuzz).
 
 ---
 

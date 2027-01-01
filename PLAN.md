@@ -14,7 +14,7 @@
 | **Pruebas** | ✅ 12 suites, todas pasan | Una por librería: domain, rng, ai, game, record, sound, stats, net, netplay (dos procesos reales + escenario determinista con reloj falso), i18n (idioma en caliente y claves completas), **fuzz** (decodificadores `record`/`net` con bytes basura) y flujo (controlador UI, 111 comprobaciones). |
 | **Reproducibilidad** | ✅ verificada | Misma semilla = misma partida byte a byte. Formato de registro propio con suma. Compilación determinista. |
 | **CI** | ✅ 6 jobs + web | gcc/clang con `-Werror` (y consola con idioma en caliente), SDL2 con capturas headless (6 estados en español e inglés, 16:9, ALTA), netplay de extremo a extremo (2 instancias), **ASan + UBSan**, **cobertura con gcov**, **Windows (MSVC + Winsock2)**, determinismo de compilación, build web (Emscripten). |
-| **Documentación** | ✅ | `docs/ARQUITECTURA.md`, `docs/DECISIONES.md` (25 ADR + diagramas), `docs/REPRODUCIBILIDAD.md`, `docs/GUIAS.md`, `README.md`, `CONTRIBUTING.md`, `LICENSE`. |
+| **Documentación** | ✅ | `docs/ARQUITECTURA.md`, `docs/DECISIONES.md` (31 ADR + diagramas), `docs/REPRODUCIBILIDAD.md`, `docs/GUIAS.md`, `README.md`, `CONTRIBUTING.md`, `LICENSE`. |
 
 ## 1. Decisiones arquitectónicas (ya cerradas)
 
@@ -232,6 +232,27 @@ Lo que se pidió después de v2.4: **todas** las ideas de la lista a la vez.
 - [x] **Documentación**: CHANGELOG 2.5.0, README es/en, `docs/GUIAS.md`,
       `docs/ARQUITECTURA.md`, ADR-19 a ADR-25 y backlog.
 
+### Hito K — Baratas y medianas (v2.6) ✅ hecho
+
+Lo que se pidió después de v2.5: **todas las baratas y tantas medianas como se
+puedan**.
+
+- [x] **Partida a medias**: `partida.txt` (y `ttt_save` en la web), botón
+      `CONTINUAR` y tecla `C`, validación de las jugadas al leer.
+- [x] **Puzle libre** (`O`) y **puzle de ayer** (`Y`), con la misma máquina de
+      siempre y otra semilla; no cuentan para el de hoy.
+- [x] **Pista del puzle**: botón `PISTA` y tecla `H`, aro en la casilla solución.
+- [x] **Estadísticas, página 2**: resumen por modo y calendario de 28 días.
+- [x] **Exportar**: `--exportar` CSV del historial y tecla `E` para el tablero
+      en SVG (`record::board_to_svg`).
+- [x] **Ajustes**: `POR DEFECTO` y `BORRAR` historial con confirmación.
+- [x] **Web**: compartir con el menú del sistema (`navigator.share`) y
+      portapapeles de reserva.
+- [x] **CI**: comparación de capturas con `screenshots/`
+      (`tools/comparar_capturas.py`) y caché de `ccache` y `emsdk`.
+- [x] **Documentación**: CHANGELOG 2.6.0, README es/en, `docs/GUIAS.md`,
+      `docs/ARQUITECTURA.md`, ADR-26 a ADR-31 y backlog.
+
 ## 3. Backlog listo para copiar como Issues
 
 | # | Título | Etiqueta | Hito |
@@ -304,6 +325,27 @@ Lo que se pidió después de v2.4: **todas** las ideas de la lista a la vez.
 | 66 | Fuzz determinista de los decodificadores `record` y `net` | `test` | J ✅ |
 | 67 | Web más ligera: `-Oz` + `-sENVIRONMENT=web` y `tools/medir_web.py` | `perf` | J ✅ |
 | 68 | Paquete Linux con `.desktop`, icono e instalador de usuario | `infra` | J ✅ |
+
+### Backlog de mejoras (v2.6): qué entró y qué queda
+
+| # | Mejora | Estado |
+|---|---|---|
+| 1 | Diagrama de pantallas de `DECISIONES.md` al día | ✅ v2.6 |
+| 2 | Botón «por defecto» en configuración | ✅ v2.6 |
+| 3 | `navigator.share` en la web | ✅ v2.6 |
+| 4 | Borrar el historial con confirmación | ✅ v2.6 |
+| 5 | Pista del puzle | ✅ v2.6 |
+| 6 | Puzle libre y puzle de ayer | ✅ v2.6 |
+| 7 | Exportar el historial a CSV | ✅ v2.6 |
+| 8 | Caché de CI (ccache, emsdk) | ✅ v2.6 |
+| 9 | Comparar capturas de escritorio en CI | ✅ v2.6 |
+| 10 | Guardar y reanudar la partida | ✅ v2.6 |
+| 11 | Calendario de racha de 28 días | ✅ v2.6 (página 2 de estadísticas) |
+| 12 | Estadísticas por modo | ✅ v2.6 (página 2 de estadísticas) |
+| 13 | Tercer idioma (portugués) | ⬜ pendiente: ~230 claves que traducir y revisar |
+| 14 | Logros | ⬜ pendiente: sistema nuevo (librería + pantalla + pruebas) |
+| 15 | Escala de interfaz / texto grande | ⬜ pendiente: la maquetación es de coordenadas fijas |
+| 16 | Exportar el tablero a SVG | ✅ v2.6 |
 
 ## 4. Lo que **no** vamos a hacer (a propósito)
 

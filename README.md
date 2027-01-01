@@ -25,6 +25,8 @@ misma partida en cualquier máquina.
 | ![Online LAN](screenshots/online.png) | ![5×5 con K=5](screenshots/playing_5x5.png) |
 | ![Menú en inglés](screenshots/menu_en.png) | ![Configuración en inglés](screenshots/settings_en.png) |
 | ![Repetición](screenshots/replay.png) | ![Cómo jugar](screenshots/help.png) |
+| ![Puzle con pista](screenshots/pista.png) | ![Estadísticas: por modo y calendario](screenshots/stats2.png) |
+| ![Menú con «continuar»](screenshots/menu_continuar.png) | ![Compartir resultado](screenshots/share.png) |
 
 Ventana 16:9 (letterbox, escena 560×780 escalada sin deformar):
 
@@ -69,7 +71,9 @@ Ventana 16:9 (letterbox, escena 560×780 escalada sin deformar):
   se abre con el botón `?` del menú o con `H` (o `F1`).
 - **Atajos de teclado**: `1-9` y flechas + `Enter` (jugar), `Z` deshacer, `N`
   nueva, `P` pausa, `V` repetición, `R` revancha, `L` idioma, `T` tema, `D` reto
-  diario, `P` puzle diario, `A` IA vs IA, `C` compartir resultado, `H` ayuda,
+  diario, `P` puzle diario, `A` IA vs IA, `C` compartir resultado (o **seguir**
+  la partida a medias, en el menú), `O` puzle libre, `Y` puzle de ayer, `H`
+  ayuda (o **pista** del puzle, en partida), `E` exportar el tablero a SVG,
   `ESC` menú.
 - **Accesibilidad y movimiento reducido**: la interfaz respeta
   `prefers-reduced-motion` del sistema (se apagan barridos, confeti, rebotes y
@@ -80,9 +84,13 @@ Ventana 16:9 (letterbox, escena 560×780 escalada sin deformar):
   un `aria-live` va contando el estado de la partida (turno, última jugada,
   pausa, resultado) para lectores de pantalla.
 - **Historial y estadísticas** por nivel en `historial.txt` (librería `stats`),
-  con pantalla `ESTADISTICAS`: barras de victorias por nivel, totales, racha del
-  reto diario, estado del puzle de hoy y un **mini-gráfico de actividad** con una
-  barra por día de los últimos siete días.
+  con pantalla `ESTADISTICAS` de dos páginas: la primera trae barras de
+  victorias por nivel, totales, racha del reto diario, estado del puzle de hoy y
+  un **mini-gráfico de actividad** con una barra por día de los últimos siete
+  días; la segunda (flechas de la cabecera) resume las partidas **por modo**
+  (IA, reto diario, puzle) y dibuja un **calendario de 28 días**. Ahí están
+  también `BORRAR` (historial, con confirmación) y la lista de últimas partidas
+  para verlas repetidas.
 - **Reto diario**: cada día hay un único reto, **el mismo para todo el mundo**:
   tablero 3×3 y IA Normal con una semilla derivada de la fecha (FNV-1a), así que
   las respuestas de la IA también se repiten. Si se gana, se anota la **racha de
@@ -96,11 +104,21 @@ Ventana 16:9 (letterbox, escena 560×780 escalada sin deformar):
   (semilla derivada de la fecha). Lo genera `ai::daily_puzzle` con búsqueda
   exhaustiva; se juega desde la sexta tarjeta del menú o con `P`, contra la IA
   Normal, y la revancha repite la misma posición. `ESTADISTICAS` y el menú
-  dicen si el puzle de hoy está resuelto, pendiente o fallado.
+  dicen si el puzle de hoy está resuelto, pendiente o fallado. El botón `PISTA`
+  (o `H`) marca con un aro la casilla de la solución, `O` abre un **puzle
+  libre** con semilla al azar e `Y` el **puzle de ayer**; esos dos no cuentan
+  para el de hoy.
 - **Compartir resultado**: en el resultado del reto o del puzle diario, el botón
   `COMPARTIR` (o `C`) abre un panel con el texto listo para pegar —juego, tipo,
   fecha, resultado, jugadas, nivel y la secuencia de fichas— y lo copia al
-  portapapeles (en la web, si el navegador no deja, se queda a la vista).
+  portapapeles. En la web intenta antes el **menú del sistema**
+  (`navigator.share`); si el navegador no lo tiene o se cancela, vuelve al
+  portapapeles (y si tampoco, el texto se queda a la vista).
+- **Partida a medias**: la partida en curso se guarda en `partida.txt` tras cada
+  jugada y el menú ofrece **CONTINUAR** (tecla `C`) para retomarla con el mismo
+  tablero, marcador, modo y semilla. Al leer se valida que las jugadas sean
+  legales y que la partida no esté terminada; un archivo corrupto se ignora. En
+  la web se guarda en `localStorage`, así que recargar no pierde la partida.
 - **Modo demostración**: si el menú pasa 12 s sin que nadie toque nada, la IA
   juega contra sí misma a pantalla completa; cualquier tecla, clic o toque lo
   cierra y vuelve al menú tal cual estaba.
@@ -240,8 +258,9 @@ O de un solo comando: `scripts/run.sh` (compila y abre el juego), `scripts/run.s
 ### Captura headless (para CI y pruebas visuales)
 
 ```bash
-# Estados: menu, playing, result, stats, settings, online, replay, help, paused,
-#           spectator, puzzle, share, attract (+ tema 0|1|2|3)
+# Estados: menu, continuar, playing, result, stats, stats2, settings, online,
+#           replay, help, paused, spectator, puzzle, pista, share, attract
+#           (+ tema 0|1|2|3)
 SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
   ./build/apps/sdl/tresenraya_sdl --captura captura.bmp menu
 SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
@@ -257,7 +276,15 @@ SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
 Las opciones aceptan su nombre en español **o en inglés** (`--captura|--capture`,
 `--tema|--theme`, `--tablero|--board`, `--puerto|--port`, `--unir|--join`,
 `--autopiloto|--autopilot`, `--rondas|--rounds`, `--idioma|--language`,
-`--calidad|--quality`, `--ventana|--window`, `--sin-config|--no-config`).
+`--calidad|--quality`, `--ventana|--window`, `--sin-config|--no-config`,
+`--exportar|--export`).
+
+`--exportar archivo.csv` vuelca el historial a CSV sin abrir ventana (una fila
+por partida: fecha, resultado, nivel, ganador, modo y jugadas):
+
+```bash
+./build/apps/sdl/tresenraya_sdl --exportar historial.csv
+```
 
 ### Jugar en red (LAN)
 
@@ -294,12 +321,12 @@ Cada ejecución de CI deja dos paquetes listos para usar, con su SHA-256:
 
 | Plataforma | Archivo | Cómo se juega |
 |---|---|---|
-| Linux x86_64 | `tresenraya-2.5.0-linux-x86_64.tar.gz` | `tar xzf … && ./instalar.sh` (o `./tresenraya_sdl`) |
-| Windows x86_64 | `tresenraya-2.5.0-windows-x86_64.zip` | descomprimir y ejecutar `tresenraya_sdl.exe` |
+| Linux x86_64 | `tresenraya-2.6.0-linux-x86_64.tar.gz` | `tar xzf … && ./instalar.sh` (o `./tresenraya_sdl`) |
+| Windows x86_64 | `tresenraya-2.6.0-windows-x86_64.zip` | descomprimir y ejecutar `tresenraya_sdl.exe` |
 
 - **Descargar**: pestaña **Actions** → última ejecución → *Artifacts* →
   `binarios-linux-x86_64` / `binarios-windows-x86_64` (la web va en `web-jugable`).
-- **Versiones**: al subir una etiqueta `v*` (p. ej. `v2.5.0`) el workflow
+- **Versiones**: al subir una etiqueta `v*` (p. ej. `v2.6.0`) el workflow
   `.github/workflows/binarios.yml` crea la **Release** con los dos binarios
   adjuntos: <https://github.com/omarPVP123131/TicTacToe/releases>.
 - Cada paquete lleva `tresenraya_sdl`, `tresenraya_console` y `doc/` con
@@ -337,7 +364,7 @@ bajo ASan) y `flujo` (el controlador completo: partida contra la IA, deshacer,
 revancha, estadísticas, configuración ida y vuelta, idioma, puzle, compartir, modo
 demostración, ratón/teclado y geometría de ventana; solo si hay SDL2).
 
-En total son **21 857 comprobaciones** (17 753 de ellas del fuzz). La cobertura se
+En total son **21 950 comprobaciones** (17 753 de ellas del fuzz). La cobertura se
 mide con `python3 tools/cobertura.py build` (gcov, sin lcov).
 
 La versión web añade su propia prueba en Chromium headless
@@ -349,9 +376,10 @@ contra `screenshots/web/` (ver [E2E visual](#e2e-visual)).
 ## CI
 
 Seis trabajos en `.github/workflows/ci.yml`: `motor-y-consola` (g++ y clang++ con
-`-Werror` + consola con idioma en caliente), `grafico` (Linux + SDL2: capturas de
-las 6 pantallas en español e inglés, 16:9, calidad alta, `ctest`, **netplay con
-dos instancias reales** y reproducibilidad),
+`-Werror` + consola con idioma en caliente), `grafico` (Linux + SDL2: 20 estados
+de captura en español e inglés, 16:9 y calidad alta, **comparadas con las de
+`screenshots/`** para que una pantalla en blanco o descuadrada ponga el run
+rojo, `ctest`, **netplay con dos instancias reales** y reproducibilidad),
 `windows` (**MSVC** + SDL2 estático, `libs/net` con Winsock2, captura headless),
 `sanitizadores` (**ASan + UBSan**), `cobertura` (gcov) y `determinismo`
 (objetos idénticos entre compilaciones). La web se compila y publica con
@@ -457,7 +485,7 @@ publicar en Pages.
 
 ## Changelog
 
-Ver [`CHANGELOG.md`](CHANGELOG.md): todo lo que cambió hasta la v2.5.0 (9
+Ver [`CHANGELOG.md`](CHANGELOG.md): todo lo que cambió hasta la v2.6.0 (9
 librerías, 3 frontends, netplay fiable, ventana redimensionable, selector de
 idioma, PWA instalable, reto y puzle diario, repetición, resultado compartible,
 modo demostración, web verificada y CI completo).

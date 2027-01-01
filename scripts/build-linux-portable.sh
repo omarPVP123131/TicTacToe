@@ -9,7 +9,7 @@
 #  que el resultado corre en Ubuntu 22.04+, Debian 12+, Fedora 36+, etc.
 #
 #  Uso (lo lanza .github/workflows/binarios.yml):
-#      docker run --rm -v "$PWD:/src" -w /src -e VERSION=2.5.0 \
+#      docker run --rm -v "$PWD:/src" -w /src -e VERSION=2.6.0 \
 #             ubuntu:22.04 bash scripts/build-linux-portable.sh
 #
 #  También se puede lanzar a mano en cualquier máquina con Docker.
@@ -17,7 +17,7 @@
 set -euo pipefail
 
 ROOT="$PWD"
-VERSION="${VERSION:-2.5.0}"
+VERSION="${VERSION:-2.6.0}"
 DIR="tresenraya-${VERSION}-linux-x86_64"
 SDL2_VERSION="release-2.30.9"
 JOBS="$(nproc)"

@@ -25,6 +25,8 @@ game on any machine.
 | ![LAN online](screenshots/online.png) | ![5×5 with K=5](screenshots/playing_5x5.png) |
 | ![Menu in English](screenshots/menu_en.png) | ![Settings in English](screenshots/settings_en.png) |
 | ![Replay](screenshots/replay.png) | ![How to play](screenshots/help.png) |
+| ![Puzzle with hint](screenshots/pista.png) | ![Stats: by mode and calendar](screenshots/stats2.png) |
+| ![Menu with "resume"](screenshots/menu_continuar.png) | ![Share result](screenshots/share.png) |
 
 16:9 window (letterbox, 560×780 scene scaled without distortion):
 
@@ -70,8 +72,9 @@ game on any machine.
   with the `?` button in the menu or with `H` (or `F1`).
 - **Keyboard shortcuts**: `1-9` and arrows + `Enter` (play), `Z` undo, `N` new,
   `P` pause, `V` replay, `R` rematch, `L` language, `T` theme, `D` daily
-  challenge, `P` daily puzzle, `A` AI vs AI, `C` share result, `H` help, `ESC`
-  menu.
+  challenge, `P` daily puzzle, `A` AI vs AI, `C` share result (or **resume** the
+  saved game, in the menu), `O` free puzzle, `Y` yesterday's puzzle, `H` help
+  (or the puzzle **hint**, in a game), `E` export the board as SVG, `ESC` menu.
 - **Accessibility and reduced motion**: the UI honours the system's
   `prefers-reduced-motion` (sweeps, confetti, bounce and the drifting
   background are switched off; state changes stay instant), vibrates on mobile
@@ -81,9 +84,12 @@ game on any machine.
   `aria-live` region narrates the game state (turn, last move, pause, result)
   for screen readers.
 - **History and statistics** per level in `historial.txt` (`stats` library),
-  shown on the `ESTADISTICAS` screen: win bars per level, totals, daily streak,
-  today's puzzle status and a **7-day activity mini-chart** with one bar per
-  day.
+  shown on the two-page `ESTADISTICAS` screen: page one has win bars per level,
+  totals, daily streak, today's puzzle status and a **7-day activity
+  mini-chart** with one bar per day; page two (arrows in the header) summarises
+  games **by mode** (AI, daily challenge, puzzle) and draws a **28-day
+  calendar**. The same screen holds `BORRAR` (clear history, with confirmation)
+  and the recent-games list you can replay.
 - **Daily challenge**: one puzzle per day, **the same for everyone**: 3×3
   board and Normal AI seeded from the date (FNV-1a), so the AI's replies repeat
   too. Winning it extends the **daily streak** shown on the `ESTADISTICAS`
@@ -96,12 +102,21 @@ game on any machine.
   date). `ai::daily_puzzle` finds it with exhaustive search; you play it from
   the sixth menu card or with `P` against the Normal AI, and the rematch
   repeats the same position. The menu and `ESTADISTICAS` say whether today's
-  puzzle is solved, open or failed.
+  puzzle is solved, open or failed. The `PISTA` button (or `H`) rings the
+  solution cell, `O` opens a **free puzzle** with a random seed and `Y`
+  **yesterday's puzzle**; neither counts for today's.
 - **Shareable result**: on the result screen of the daily challenge or puzzle,
   the `COMPARTIR` button (or `C`) opens a panel with the text ready to paste —
   game, kind, date, result, moves, level and the mark sequence — and copies it
-  to the clipboard (on the web, if the browser refuses, the text stays on
-  screen).
+  to the clipboard. On the web it first tries the **system share sheet**
+  (`navigator.share`); if the browser lacks it or the sheet is cancelled, it
+  falls back to the clipboard (and if that fails too, the text stays on screen).
+- **Save & resume**: the game in progress is written to `partida.txt` after
+  every move and the menu offers **CONTINUAR** (key `C`) to pick it up again
+  with the same board, score, mode and seed. On load the moves are replayed on
+  a fresh board to check they are legal and that the game is not over; a corrupt
+  file is ignored. On the web it lives in `localStorage`, so a reload does not
+  lose the game.
 - **Demo mode**: if the menu is left untouched for 12 s, the AI plays against
   itself full screen; any key, click or tap closes it and returns to the menu
   exactly as it was.
@@ -242,8 +257,9 @@ Or in a single command: `scripts/run.sh` (builds and opens the game),
 ### Headless capture (for CI and visual tests)
 
 ```bash
-# States: menu, playing, result, stats, settings, online, replay, help, paused,
-#           spectator, puzzle, share, attract (+ theme 0|1|2|3)
+# States: menu, resume, playing, result, stats, stats2, settings, online,
+#           replay, help, paused, spectator, puzzle, hint, share, attract
+#           (+ theme 0|1|2|3)
 SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
   ./build/apps/sdl/tresenraya_sdl --captura captura.bmp menu
 SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
@@ -259,7 +275,15 @@ SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
 Options accept their Spanish **or English** names (`--captura|--capture`,
 `--tema|--theme`, `--tablero|--board`, `--puerto|--port`, `--unir|--join`,
 `--autopiloto|--autopilot`, `--rondas|--rounds`, `--idioma|--language`,
-`--calidad|--quality`, `--ventana|--window`, `--sin-config|--no-config`).
+`--calidad|--quality`, `--ventana|--window`, `--sin-config|--no-config`,
+`--exportar|--export`).
+
+`--exportar file.csv` dumps the history as CSV without opening a window (one row
+per game: date, result, level, winner, mode and moves):
+
+```bash
+./build/apps/sdl/tresenraya_sdl --exportar history.csv
+```
 
 ### Playing over LAN
 
@@ -297,13 +321,13 @@ Every CI run leaves two ready-to-use packages, each with its SHA-256:
 
 | Platform | File | How to play |
 |---|---|---|
-| Linux x86_64 | `tresenraya-2.5.0-linux-x86_64.tar.gz` | `tar xzf … && ./instalar.sh` (or `./tresenraya_sdl`) |
-| Windows x86_64 | `tresenraya-2.5.0-windows-x86_64.zip` | unzip and run `tresenraya_sdl.exe` |
+| Linux x86_64 | `tresenraya-2.6.0-linux-x86_64.tar.gz` | `tar xzf … && ./instalar.sh` (or `./tresenraya_sdl`) |
+| Windows x86_64 | `tresenraya-2.6.0-windows-x86_64.zip` | unzip and run `tresenraya_sdl.exe` |
 
 - **Download**: **Actions** tab → latest run → *Artifacts* →
   `binarios-linux-x86_64` / `binarios-windows-x86_64` (the web build is
   `web-jugable`).
-- **Releases**: pushing a `v*` tag (e.g. `v2.5.0`) makes
+- **Releases**: pushing a `v*` tag (e.g. `v2.6.0`) makes
   `.github/workflows/binarios.yml` create a **Release** with both binaries
   attached: <https://github.com/omarPVP123131/TicTacToe/releases>.
 - Each package carries `tresenraya_sdl`, `tresenraya_console` and `doc/` with
@@ -339,7 +363,7 @@ with junk bytes: random, truncated, with a recomputed checksum, with extra bytes
 and with single bits flipped; no window, runs under ASan) and `flujo` (the whole
 controller: game against the AI, undo, rematch, statistics, settings round trip,
 language, puzzle, share, demo mode, mouse/keyboard and window geometry; only when
-SDL2 is available). **21 857 checks** in total (17 753 of them from the fuzz
+SDL2 is available). **21 950 checks** in total (17 753 of them from the fuzz
 suite).
 
 The web build adds its own headless Chromium test (`tools/web_smoke.py`): PWA
@@ -352,8 +376,9 @@ Coverage is measured with `python3 tools/cobertura.py build` (gcov, no lcov).
 ## CI
 
 Six jobs in `.github/workflows/ci.yml`: `motor-y-consola` (g++ and clang++ with
-`-Werror` + console with runtime language switch), `grafico` (Linux + SDL2:
-captures of the 6 screens in Spanish and English, 16:9, high quality, `ctest`,
+`-Werror` + console with runtime language switch), `grafico` (Linux + SDL2: 20
+capture states in Spanish and English, 16:9 and high quality, **compared against
+`screenshots/`** so a blank or misaligned screen turns the run red, `ctest`,
 **netplay with two real instances** and reproducibility), `windows` (**MSVC** +
 static SDL2, `libs/net` with Winsock2, headless capture), `sanitizadores`
 (**ASan + UBSan**), `cobertura` (gcov) and `determinismo` (identical object
@@ -462,7 +487,7 @@ headless (`--captura`) with fixed sample data.
 
 ## Changelog
 
-See [`CHANGELOG.md`](CHANGELOG.md): everything that changed up to v2.5.0
+See [`CHANGELOG.md`](CHANGELOG.md): everything that changed up to v2.6.0
 (9 libraries, 3 frontends, reliable netplay, resizable window, language switch,
 PWA, daily challenge and puzzle, replay, shareable result, demo mode, verified
 web build and full CI).

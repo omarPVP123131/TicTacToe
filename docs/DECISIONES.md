@@ -626,6 +626,163 @@ paquete se comporta como cualquier programa de escritorio.
 
 ---
 
+## ADR-26 · Partida a medias: un archivo de texto que se valida al leer
+
+**Contexto.** Cerrar el juego a mitad de una partida (o recargar la página en
+la web) la perdía. Guardar el estado completo de `game::Session` + motor + modo
+pedía un formato nuevo, y un archivo mal escrito no podía tumbar el arranque.
+
+**Decisión.** Un texto de una línea, `partida1 <modo> <lado> <k> <nivel>
+<x> <o> <empates> <preset> <fecha diaria|-> <fecha puzle|-> <libre> <ayer>
+<semilla> <X0,O4,…>`, en `partida.txt` (junto al historial; en la web,
+`localStorage['ttt_save']`). Se escribe tras cada jugada (humana y de la
+máquina) y se borra al terminar la partida, al empezar otra o al pedir
+revancha; no se guarda en online, en modo espectador ni en las capturas. Al
+leer no se confía en nada: las jugadas se **reproducen en un tablero nuevo**
+(comprobando turno y casilla libre) y la partida tiene que quedar sin terminar;
+si algo falla, el archivo se ignora y el juego arranca igual. El menú solo
+ofrece `CONTINUAR` (botón y tecla `C`) si esa validación salió bien.
+
+**Alternativas descartadas.** Serializar el binario de `record` (depende de
+`ai`/`game` y no es legible ni editable a mano); guardar solo el tablero (se
+perdían marcador, modo, semilla del puzle y fecha del reto); un autoguardado
+que restaurase solo, sin preguntar (el jugador quiere elegir).
+
+**Coste.** Unas 150 líneas en el controlador y una suite de pruebas con
+«reinicio real» (otra instancia lee el archivo) y archivo corrupto. A cambio,
+cerrar el juego deja de ser perder la partida, también en la web.
+
+**Estado.** Aceptada.
+
+---
+
+## ADR-27 · Puzle libre y puzle de ayer: la misma máquina, otra semilla
+
+**Contexto.** El puzle diario es uno por día y se agota en un minuto; quien
+se queda con ganas no tiene nada más que hacer, y quien se lo pierde no puede
+recuperarlo.
+
+**Decisión.** No se escribe un generador nuevo: `ai::daily_puzzle(seed)` ya
+depende solo de la semilla, así que el **puzle libre** usa una semilla al azar
+(tecla `O`) y el **puzle de ayer** la de la fecha anterior (tecla `Y`,
+`stats::prev_day`). Los dos se juegan contra la IA Normal y se marcan aparte
+(`puzzle_free`, `puzzle_yesterday`): no cuentan para el puzle de hoy ni para la
+racha, y el texto para compartir lo dice (`PUZLE LIBRE`, `PUZLE DE AYER`). La
+pista del puzle (botón `PISTA` o tecla `H`) dibuja un aro en la casilla de la
+solución y caduca al mover.
+
+**Alternativas descartadas.** Un generador de puzles «infinitos» con dificultad
+variable (más código y más superficie de error para el mismo juego); dejar que
+el puzle libre contase para el de hoy (rompería la gracia del reto diario).
+
+**Coste.** Dos funciones cortas en el controlador, dos claves de texto y
+pruebas de fecha y de semilla.
+
+**Estado.** Aceptada.
+
+---
+
+## ADR-28 · Estadísticas en dos páginas: por modo y calendario de 28 días
+
+**Contexto.** `ESTADISTICAS` ya era densa (niveles, totales, reto, puzle,
+mini-gráfico y últimas partidas) y se pedía ver el panorama: cuánto se juega a
+cada cosa y qué días se ha jugado.
+
+**Decisión.** Segunda página dentro de la misma tarjeta, con dos flechas en la
+cabecera (también alcanzables con `Enter`, como cualquier botón): *por modo*
+(contra la IA, reto diario y puzle: ganadas/perdidas/empates y barra de
+victorias, calculado de las entradas del historial) y *calendario de 28 días*
+(cuatro semanas de casillas: ganado, jugado, sin jugar; hoy con aro). Los datos
+se calculan en `App::refresh_stats`, no en la vista: `view.cpp` solo dibuja.
+
+**Alternativas descartadas.** Meterlo todo en la página 1 (no cabía sin
+quitar el mini-gráfico o las últimas partidas); una pantalla nueva con su
+propio botón en el menú (más navegación para algo que se mira de vez en
+cuando).
+
+**Coste.** Una función de dibujo nueva, dos rects y dos ids de foco, y un
+puñado de comprobaciones en `test_flujo`.
+
+**Estado.** Aceptada.
+
+---
+
+## ADR-29 · Exportar: CSV para el historial, SVG para el tablero
+
+**Contexto.** El historial solo se podía leer dentro del juego y el tablero no
+se podía sacar de la pantalla. Las dos cosas se resuelven con texto, sin
+dependencias nuevas.
+
+**Decisión.** `--exportar archivo.csv` escribe el historial con
+`stats::History::to_csv()` (cabecera `fecha,resultado,nivel,ganador,modo,jugadas`,
+columnas fijas y sin depender del idioma) sin abrir ventana. El tablero se
+exporta con `record::board_to_svg(board, title, caption)`, un SVG de 480×560
+escrito a mano (casillas, cruces y círculos de trazo, pie escapado para XML) al
+que se llega con la tecla `E` en la pantalla de resultado; el archivo queda
+junto al historial (`tablero-AAAA-MM-DD.svg`).
+
+**Alternativas descartadas.** Un PNG del tablero (se perdería lo vectorial, que
+es la seña del proyecto); exportar la pantalla entera (depende del renderer y
+de la fuente, y no sería reproducible); una librería de SVG (para cuatro
+formas y dos textos no hace falta).
+
+**Coste.** ~120 líneas en `libs/record` y 13 comprobaciones nuevas; el CSV son
+unas pocas líneas más en `stats`.
+
+**Estado.** Aceptada.
+
+---
+
+## ADR-30 · CI: las capturas se comparan y las compilaciones se cachean
+
+**Contexto.** CI generaba las capturas y las subía como artefacto, pero nadie
+las miraba: una pantalla en blanco o descuadrada pasaba el run en verde. Y
+cada push volvía a instalar emsdk y a compilar todo desde cero.
+
+**Decisión.** `tools/comparar_capturas.py` compara los BMP del job `grafico`
+con los PNG de `screenshots/` (18 pares; diferencia media ≤ 1 sobre 255 y
+≤ 0,2 % de píxeles a más de 32 niveles, para absorber el ruido del renderer).
+Si algo se sale del umbral, el script lo dice y el run se pone rojo; las
+referencias se regeneran con `tools/capturas.py` en el mismo commit que el
+cambio de interfaz. Además, `actions/cache` guarda `~/.cache/ccache` en los
+jobs que compilan y `/tmp/emsdk` en el job web (clave con la versión fijada y
+la propia workflow).
+
+**Alternativas descartadas.** Comparar con el renderer por software de otra
+versión de SDL sin tolerancia (frágil); guardar las referencias como BMP en el
+repo (25 MB); no comparar y fiarse del artefacto (el problema de partida).
+
+**Coste.** Un script de ~100 líneas, un paso de CI y dos cachés. A cambio, el
+run avisa de regresiones visuales y los builds con caché bajan de varios
+minutos a ~2.
+
+**Estado.** Aceptada.
+
+---
+
+## ADR-31 · Compartir en la web: primero el menú del sistema, luego el portapapeles
+
+**Contexto.** En el navegador, «compartir» era copiar al portapapeles y que el
+usuario lo pegase donde quisiera. En móvil, el menú del sistema
+(`navigator.share`) es lo esperado.
+
+**Decisión.** `share_result` intenta `navigator.share({text})` si existe
+`navigator.canShare`; si el navegador lo rechaza, no existe, o el usuario
+cierra el menú, se cae al portapapeles de siempre (`navigator.clipboard` con
+`execCommand` de reserva). El pie del panel dice `ENVIADO AL SISTEMA` cuando
+el menú llegó a abrirse y `COMPARTIR` cuando quedó en el portapapeles.
+
+**Alternativas descartadas.** Quitar el portapapeles (no todos los navegadores
+de escritorio tienen `navigator.share`); abrir una ventana con el texto
+(se pierde la opción de elegir app).
+
+**Coste.** Un `EM_ASM_INT` con dos promesas y una tecla de texto. El resto del
+flujo no cambia.
+
+**Estado.** Aceptada.
+
+---
+
 ## Diagramas
 
 ### Módulos y dependencias
@@ -636,7 +793,7 @@ graph TD
     rng[rng · PRNG propio] --> ai
     ai --> game[game · sesión y turnos]
     domain --> game
-    domain --> record[record · binario v2]
+    domain --> record[record · binario v2 + SVG]
     ai --> record
     game --> record
     domain --> stats[stats · historial]

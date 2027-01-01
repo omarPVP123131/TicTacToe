@@ -54,18 +54,18 @@ cmake --build build -j4
 ### Binarios ya compilados (CI)
 
 `binarios.yml` deja paquetes listos para jugar **al etiquetar una versión**
-(`git tag v2.5.0 && git push origin v2.5.0`) o lanzándolo a mano desde la
+(`git tag v2.6.0 && git push origin v2.6.0`) o lanzándolo a mano desde la
 pestaña Actions (*Run workflow*). No corre en cada push: el binario ya se
 compila y se prueba en `ci.yml`, y repetirlo era el mismo trabajo dos veces.
 
 | Plataforma | Archivo | Uso |
 |---|---|---|
-| Linux x86_64 | `tresenraya-2.5.0-linux-x86_64.tar.gz` | `tar xzf … && ./instalar.sh` (o `./tresenraya_sdl`) |
-| Windows x86_64 | `tresenraya-2.5.0-windows-x86_64.zip` | descomprimir y ejecutar `tresenraya_sdl.exe` |
+| Linux x86_64 | `tresenraya-2.6.0-linux-x86_64.tar.gz` | `tar xzf … && ./instalar.sh` (o `./tresenraya_sdl`) |
+| Windows x86_64 | `tresenraya-2.6.0-windows-x86_64.zip` | descomprimir y ejecutar `tresenraya_sdl.exe` |
 
 - **Artefactos**: pestaña Actions → última ejecución → *Artifacts* →
   `binarios-linux-x86_64` / `binarios-windows-x86_64` (y `web-jugable`).
-- **Release**: al subir una etiqueta `v*` (p. ej. `v2.5.0`) se publica una
+- **Release**: al subir una etiqueta `v*` (p. ej. `v2.6.0`) se publica una
   Release con los dos binarios y sus `*.sha256`:
   <https://github.com/omarPVP123131/TicTacToe/releases>.
 - Verificar: `sha256sum -c *.sha256` (Linux) / `Get-FileHash … -Algorithm SHA256` (Windows).
@@ -90,9 +90,9 @@ compila y se prueba en `ci.yml`, y repetirlo era el mismo trabajo dos veces.
 ### Captura headless (para CI y pruebas visuales)
 
 ```bash
-# Los 13 estados de la interfaz (+ tema opcional 0 oscuro, 1 claro, 2 retro,
+# Los 20 estados de la interfaz (+ tema opcional 0 oscuro, 1 claro, 2 retro,
 # 3 alto contraste).
-for state in menu playing result stats settings online replay help paused spectator puzzle share attract; do
+for state in menu continuar playing result stats stats2 settings online replay help paused spectator puzzle pista share attract; do
   SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
     ./build/apps/sdl/tresenraya_sdl --captura "captura_${state}.bmp" "$state"
 done
@@ -108,7 +108,23 @@ done
 
 Cada opción tiene su alias en inglés: `--capture`, `--theme`, `--board`,
 `--port`, `--join`, `--autopilot`, `--spectator`, `--daily`, `--rounds`,
-`--language`, `--quality`, `--window`, `--no-config` y `--help`.
+`--language`, `--quality`, `--window`, `--no-config`, `--export` y `--help`.
+
+`--exportar archivo.csv` escribe el historial en CSV sin abrir ventana (útil
+para scripts y para archivar las partidas).
+
+**Comparación con las referencias de escritorio.** El job `grafico` de CI,
+después de capturar, ejecuta:
+
+```bash
+python3 tools/comparar_capturas.py --capturas . --referencias screenshots
+```
+
+Compara los 18 BMP que coinciden con un PNG de `screenshots/` (diferencia
+media ≤ 1 sobre 255 y ≤ 0,2 % de píxeles a más de 32 niveles). Si una pantalla
+sale en blanco, se descuadra o cambia sin querer, el run se pone rojo y el
+script dice qué captura falló. Las referencias se regeneran con
+`tools/capturas.py` en el mismo commit que el cambio de interfaz.
 
 Las capturas del README (`screenshots/*.png`) se regeneran todas de una vez
 con `python3 tools/capturas.py` (llama a `--captura` con los datos de ejemplo
