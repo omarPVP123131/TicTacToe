@@ -147,9 +147,9 @@ int main() {
     // --- Exportar el tablero a SVG (vectorial) -------------------------------
     {
         domain::Board b;
-        b.play(0, domain::PLAYER_X);
-        b.play(4, domain::PLAYER_O);
-        b.play(1, domain::PLAYER_X);
+        CHECK(b.play(0, domain::PLAYER_X));
+        CHECK(b.play(4, domain::PLAYER_O));
+        CHECK(b.play(1, domain::PLAYER_X));
         const std::string svg = record::board_to_svg(b, "Tres en Raya & Cia <3>", "Gana la X");
         CHECK(svg.rfind("<?xml", 0) == 0);
         CHECK(svg.find("<svg ") != std::string::npos);
@@ -181,11 +181,11 @@ int main() {
         CHECK(record::board_to_svg(b, "T", "C") == record::board_to_svg(b, "T", "C"));
         // Y un tablero distinto, un SVG distinto.
         domain::Board c;
-        c.play(0, domain::PLAYER_X);
+        CHECK(c.play(0, domain::PLAYER_X));
         CHECK(record::board_to_svg(b, "T", "C") != record::board_to_svg(c, "T", "C"));
         // 5x5: 25 casillas y el mismo formato.
         domain::Board big(5, 4);
-        big.play(12, domain::PLAYER_O);
+        CHECK(big.play(12, domain::PLAYER_O));
         const std::string svg5 = record::board_to_svg(big, "", "");
         int cells5 = 0;
         pos = 0;
