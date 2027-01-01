@@ -20,7 +20,7 @@ libs/  (librerías = módulos de dominio, sin E/S)
 ├── sound/    sintetizador de fx (no depende de nada)
 ├── stats/    historial + estadísticas (depende de domain + ai)
 ├── net/      red local UDP (descubrimiento + mensajes; no depende de nada)
-└── i18n/     textos de interfaz ES/EN e idioma activo (no depende de nada)
+└── i18n/     textos de interfaz ES/EN/PT e idioma activo (no depende de nada)
 
 apps/  (frontends = ejecutables que consumen librerías, no entre sí)
 ├── console/  interfaz de terminal
@@ -62,7 +62,7 @@ reutiliza por separado.
 │  sound  (sintetizador fx)  ← no depende de nada      │
 │  stats  (historial)        ← domain + ai             │
 │  net    (red LAN/UDP)      ← no depende de nada      │
-│  i18n   (textos ES/EN)     ← no depende de nada      │
+│  i18n   (textos ES/EN/PT)  ← no depende de nada      │
 └─────────────────────────────────────────────────────────┘
 ```
 
@@ -148,9 +148,10 @@ reconexión) es responsabilidad de `netplay`.
   (`#ifdef _WIN32`, `WSAStartup`/`closesocket`/`ioctlsocket`); `SO_REUSEADDR` y
   `SO_BROADCAST` en ambos.
 
-### `libs/stats/` — historial y estadísticas
-**Responsabilidad:** registrar los resultados de las partidas terminadas y
-calcular estadísticas por nivel de dificultad. Guarda el historial en
+### `libs/stats/` — historial, estadísticas y logros
+**Responsabilidad:** registrar los resultados de las partidas terminadas,
+calcular estadísticas por nivel de dificultad y decidir qué logros están
+desbloqueados. Guarda el historial en
 `historial.txt` (texto plano determinista: `<fecha> <X|O|D> <F|N|I> <ficha>`).
 El jugador se considera la X: ganar la X es victoria, perder la O es derrota.
 
@@ -159,7 +160,15 @@ El jugador se considera la X: ganar la X es victoria, perder la O es derrota.
   `daily_streak`/`daily_played`, `puzzle_solved`/`puzzle_played`,
   `last_days(today, days)` (actividad por día, para el mini-gráfico), `clear()`
   y `to_csv()` (historial a CSV, para `--exportar`), y los días de calendario
-  `prev_day`/`next_day` (con el algoritmo de Hinnant, sin zona horaria). El
+  `prev_day`/`next_day` (con el algoritmo de Hinnant, sin zona horaria).
+- `include/stats/achievements.hpp` / `src/achievements.cpp` — los **trece
+  logros** (`enum class Achievement`, `kAchievements`) y
+  `evaluate_achievements(history, today)`: función **pura** del historial y de la
+  fecha de hoy que devuelve `AchievementState{unlocked, progress, target}` para
+  cada logro. No guarda nada ni añade ficheros: si mañana se cambia una regla,
+  los logros se recalculan solos al arrancar. El frontend copia el resultado a
+  `UiState::ach_unlocked/ach_progress/ach_target` en `refresh_stats()` y la
+  página 3 de `ESTADISTICAS` lo dibuja. El
   formato de texto es versionado hacia atrás: `<fecha> <X|O|D> <F|N|I>
   <ficha> [d] [p] [m=<lado>x<k>:<jugadas>]` (`d` reto diario, `p` puzle).
 
@@ -173,17 +182,20 @@ audio de SDL2.
 - `include/sound/synth.hpp` — API pública: `tick`, `click`, `victory`, `draw`.
 - `src/synth.cpp` — generación de ondas con envolvente + empaquetado WAV.
 
-### `libs/i18n/` — textos de interfaz (español / inglés)
+### `libs/i18n/` — textos de interfaz (español / inglés / portugués)
 **Responsabilidad:** resolver los textos de la interfaz según el idioma activo.
-Toda la tabla vive aquí (`Entry{clave, español, inglés}` en `src/i18n.cpp`) y el
-resto del código pide por clave con `i18n::t("menu.level")`. No tiene E/S ni
-dependencias: el idioma lo fija el frontend (desde `configuracion.txt` o la
-línea de comandos) y se puede cambiar en caliente con `set_language()`, así que
-el siguiente frame ya se dibuja en el otro idioma. Las claves están en inglés y
-la prueba `test_i18n` falla si alguna no tiene texto en los dos idiomas.
+Toda la tabla vive aquí (`Entry{clave, español, inglés, portugués}` en
+`src/i18n.cpp`, 293 claves × 3 idiomas) y el resto del código pide por clave con
+`i18n::t("menu.level")`. No tiene E/S ni dependencias: el idioma lo fija el
+frontend (desde `configuracion.txt` o la línea de comandos) y se puede cambiar en
+caliente con `set_language()`, así que el siguiente frame ya se dibuja en el
+otro idioma. Las claves están en inglés y la prueba `test_i18n` falla si alguna
+no tiene texto en alguno de los tres idiomas (y comprueba que las traducciones
+llevan acentos y saltos de línea de verdad).
 
-- `include/i18n/i18n.hpp` — API pública: `Language` (`Spanish` / `English`),
-  `language()`, `set_language()`, `t(clave)`, `language_code()` y
+- `include/i18n/i18n.hpp` — API pública: `Language` (`Spanish` / `English` /
+  `Portuguese`), `kLanguageCount`, `language_at(índice)`, `language()`,
+  `set_language()`, `t(clave)`, `language_code()` (`"es"` / `"en"` / `"pt"`) y
   `language_from_code()`.
 - `src/i18n.cpp` — la tabla completa de textos y el estado del idioma activo.
 

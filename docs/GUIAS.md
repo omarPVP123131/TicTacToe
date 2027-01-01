@@ -54,18 +54,18 @@ cmake --build build -j4
 ### Binarios ya compilados (CI)
 
 `binarios.yml` deja paquetes listos para jugar **al etiquetar una versión**
-(`git tag v2.6.0 && git push origin v2.6.0`) o lanzándolo a mano desde la
+(`git tag v2.7.0 && git push origin v2.7.0`) o lanzándolo a mano desde la
 pestaña Actions (*Run workflow*). No corre en cada push: el binario ya se
 compila y se prueba en `ci.yml`, y repetirlo era el mismo trabajo dos veces.
 
 | Plataforma | Archivo | Uso |
 |---|---|---|
-| Linux x86_64 | `tresenraya-2.6.0-linux-x86_64.tar.gz` | `tar xzf … && ./instalar.sh` (o `./tresenraya_sdl`) |
-| Windows x86_64 | `tresenraya-2.6.0-windows-x86_64.zip` | descomprimir y ejecutar `tresenraya_sdl.exe` |
+| Linux x86_64 | `tresenraya-2.7.0-linux-x86_64.tar.gz` | `tar xzf … && ./instalar.sh` (o `./tresenraya_sdl`) |
+| Windows x86_64 | `tresenraya-2.7.0-windows-x86_64.zip` | descomprimir y ejecutar `tresenraya_sdl.exe` |
 
 - **Artefactos**: pestaña Actions → última ejecución → *Artifacts* →
   `binarios-linux-x86_64` / `binarios-windows-x86_64` (y `web-jugable`).
-- **Release**: al subir una etiqueta `v*` (p. ej. `v2.6.0`) se publica una
+- **Release**: al subir una etiqueta `v*` (p. ej. `v2.7.0`) se publica una
   Release con los dos binarios y sus `*.sha256`:
   <https://github.com/omarPVP123131/TicTacToe/releases>.
 - Verificar: `sha256sum -c *.sha256` (Linux) / `Get-FileHash … -Algorithm SHA256` (Windows).
@@ -90,9 +90,9 @@ compila y se prueba en `ci.yml`, y repetirlo era el mismo trabajo dos veces.
 ### Captura headless (para CI y pruebas visuales)
 
 ```bash
-# Los 20 estados de la interfaz (+ tema opcional 0 oscuro, 1 claro, 2 retro,
+# Los 21 estados de la interfaz (+ tema opcional 0 oscuro, 1 claro, 2 retro,
 # 3 alto contraste).
-for state in menu continuar playing result stats stats2 settings online replay help paused spectator puzzle pista share attract; do
+for state in menu continuar playing result stats stats2 stats3 settings online replay help paused spectator puzzle pista share attract; do
   SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
     ./build/apps/sdl/tresenraya_sdl --captura "captura_${state}.bmp" "$state"
 done
@@ -101,14 +101,18 @@ done
 # Ventana 16:9 (letterbox) y calidad ALTA (supersampling 2x):
 ./build/apps/sdl/tresenraya_sdl --captura captura_16x9.bmp menu 0 --ventana 1280 720
 ./build/apps/sdl/tresenraya_sdl --captura captura_alta.bmp playing 0 --calidad 1
-# En inglés (selector de idioma, --idioma es|en):
+# En inglés y en portugués (--idioma es|en|pt):
 ./build/apps/sdl/tresenraya_sdl --captura captura_menu_en.bmp menu 0 --idioma en
 ./build/apps/sdl/tresenraya_sdl --captura captura_settings_en.bmp settings 0 --idioma en
+./build/apps/sdl/tresenraya_sdl --captura captura_settings_pt.bmp settings 0 --idioma pt
+# Texto grande (accesibilidad):
+./build/apps/sdl/tresenraya_sdl --captura captura_texto_grande.bmp menu 0 --texto grande
 ```
 
 Cada opción tiene su alias en inglés: `--capture`, `--theme`, `--board`,
 `--port`, `--join`, `--autopilot`, `--spectator`, `--daily`, `--rounds`,
-`--language`, `--quality`, `--window`, `--no-config`, `--export` y `--help`.
+`--language`, `--text`, `--quality`, `--window`, `--no-config`, `--export` y
+`--help`.
 
 `--exportar archivo.csv` escribe el historial en CSV sin abrir ventana (útil
 para scripts y para archivar las partidas).
@@ -178,17 +182,17 @@ Los textos viven en `libs/i18n/` y se cambian en caliente, sin reiniciar:
 
 | Dónde | Cómo |
 |---|---|
-| Menú y partida | botón `ES` / `EN` de la esquina superior derecha |
-| Configuración | fila **IDIOMA** (ESPAÑOL / ENGLISH) |
-| Teclado | tecla `L` en cualquier pantalla |
-| Consola | opción `5` del menú (ESPAÑOL / ENGLISH) |
-| Línea de comandos | `--idioma es` o `--idioma en` |
+| Menú y partida | botón `ES` / `EN` / `PT` de la esquina superior derecha |
+| Configuración | fila **IDIOMA** (ESPAÑOL / ENGLISH / PORTUGUÊS) |
+| Teclado | tecla `L` en cualquier pantalla (es → en → pt → es) |
+| Consola | opción `5` del menú (ESPAÑOL / ENGLISH / PORTUGUÊS) |
+| Línea de comandos | `--idioma es`, `--idioma en` o `--idioma pt` |
 | Web | el HTML (título, pista, pie y `lang`) sigue al canvas |
 
-El idioma se guarda en `configuracion.txt` como `language=0|1` y se recarga al
-arrancar. Para añadir un texto: una entrada `Entry{clave, español, inglés}` en
-`libs/i18n/src/i18n.cpp` y `i18n::t("clave")` donde haga falta; `test_i18n`
-avisa si falta la traducción.
+El idioma se guarda en `configuracion.txt` como `language=0|1|2` y se recarga al
+arrancar. Para añadir un texto: una entrada `Entry{clave, español, inglés,
+portugués}` en `libs/i18n/src/i18n.cpp` y `i18n::t("clave")` donde haga falta;
+`test_i18n` avisa si falta la traducción en alguno de los tres idiomas.
 
 ### Jugar en red (LAN, dos instancias reales)
 
@@ -220,7 +224,7 @@ empiezan una partida nueva con el tablero limpio. Cada instancia lleva una
 - **Pruebas automáticas**: `ctest --test-dir build --output-on-failure`.
   Hay una suite por librería: `test_domain`, `test_rng`, `test_ai`,
   `test_session`, `test_serializer`, `test_sound`, `test_stats`, `test_net`,
-  `test_netplay` (dos procesos UDP), `test_i18n` (textos ES/EN), `test_fuzz`
+  `test_netplay` (dos procesos UDP), `test_i18n` (textos ES/EN/PT), `test_fuzz`
   (propiedades de los decodificadores `record` y `net` con bytes basura; sin
   ventana, pensada para correr también bajo ASan) y `test_flujo` (controlador
   UI, si hay SDL2).

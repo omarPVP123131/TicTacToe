@@ -27,6 +27,8 @@ game on any machine.
 | ![Replay](screenshots/replay.png) | ![How to play](screenshots/help.png) |
 | ![Puzzle with hint](screenshots/pista.png) | ![Stats: by mode and calendar](screenshots/stats2.png) |
 | ![Menu with "resume"](screenshots/menu_continuar.png) | ![Share result](screenshots/share.png) |
+| ![Statistics: achievements](screenshots/stats3.png) | ![Settings in Portuguese](screenshots/settings_pt.png) |
+| ![Large text](screenshots/texto_grande.png) | |
 
 16:9 window (letterbox, 560×780 scene scaled without distortion):
 
@@ -47,17 +49,19 @@ game on any machine.
   carries a sequence number and is retransmitted until its `ACK` arrives; if the
   peer drops or restarts, the game **reconnects automatically** (see
   [Playing over LAN](#playing-over-lan)).
-- **Language switch (Spanish / English)**: every UI string lives in the `i18n`
-  library (a key table) and changes **at runtime** without restarting: with the
-  `ES/EN` corner button, the **LANGUAGE** row in settings or the `L` key. The web
-  page (title, hint, footer) follows too, and so does the console (option `5`).
-  The language is saved in `configuracion.txt` and can be set from the command
-  line (`--language en`).
+- **Language switch (Spanish / English / Portuguese)**: every UI string lives
+  in the `i18n` library (a key table, 293 entries × 3 languages) and changes
+  **at runtime** without restarting: with the `ES/EN/PT` corner button, the
+  **LANGUAGE** row in settings (three pills) or the `L` key, which cycles
+  Spanish → English → Portuguese. The web page (title, hint, footer and `lang`)
+  follows too, and so does the console (option `5`). The language is saved in
+  `configuracion.txt` and can be set from the command line
+  (`--language en`, `--language pt`).
 - **Graphics settings** inside the UI: theme (dark / light / retro /
   **contrast**), animated
   background, animations, quality (normal or **high with 2× supersampling**), AI
-  node counter, sound, board size, K and **language**. Changes apply instantly
-  and are saved to `configuracion.txt`.
+  node counter, sound, board size, K, **language** and **text size** (normal or
+  **large**). Changes apply instantly and are saved to `configuracion.txt`.
 - **100% vector UI** (not a single bitmap): own stroke font (no SDL_ttf), stroke
   icons, rounded buttons and pills, neon glows, gradients, confetti and shake on
   win, plus new animated effects — **light sweep** along card edges, **pulsing
@@ -80,16 +84,25 @@ game on any machine.
   background are switched off; state changes stay instant), vibrates on mobile
   when placing a mark and on winning (touch devices only, with sound enabled)
   and has a **high-contrast theme** (black and white with the blue/amber pair,
-  distinguishable with colour blindness, no mid tones). On the web, an
+  distinguishable with colour blindness, no mid tones). A **large text** setting
+  scales the vector font ×1.2 in buttons, labels and paragraphs (headlines do not
+  grow, and text that no longer fits its slot shrinks or wraps onto more lines,
+  so nothing is clipped). On the web, an
   `aria-live` region narrates the game state (turn, last move, pause, result)
   for screen readers.
 - **History and statistics** per level in `historial.txt` (`stats` library),
-  shown on the two-page `ESTADISTICAS` screen: page one has win bars per level,
-  totals, daily streak, today's puzzle status and a **7-day activity
-  mini-chart** with one bar per day; page two (arrows in the header) summarises
-  games **by mode** (AI, daily challenge, puzzle) and draws a **28-day
-  calendar**. The same screen holds `BORRAR` (clear history, with confirmation)
-  and the recent-games list you can replay.
+  shown on the **three-page** `ESTADISTICAS` screen (header arrows, or `<` `>` +
+  `Enter`, cycle through the pages): page one has win bars per level, totals,
+  daily streak, today's puzzle status and a **7-day activity mini-chart** with
+  one bar per day; page two summarises games **by mode** (AI, daily challenge,
+  puzzle) and draws a **28-day calendar**; page three lists the **achievements**:
+  thirteen goals (first win, ten wins, win on Normal and on Invincible, draw with
+  the Invincible, daily challenge, 3- and 7-day streaks, 1 and 5 puzzles, a 5×5
+  board, all three levels and 50 games) with their tick, description and
+  progress `3/10`. They are derived from the history alone
+  (`stats::evaluate_achievements`, a pure function, no new files). The same
+  screen holds `BORRAR` (clear history, with confirmation) and the recent-games
+  list you can replay.
 - **Daily challenge**: one puzzle per day, **the same for everyone**: 3×3
   board and Normal AI seeded from the date (FNV-1a), so the AI's replies repeat
   too. Winning it extends the **daily streak** shown on the `ESTADISTICAS`
@@ -135,28 +148,28 @@ game on any machine.
   (same text files as on desktop).
 - **Byte-for-byte reproducibility** (same seed = same game).
 
-## Language (Spanish / English)
+## Language (Spanish / English / Portuguese)
 
 Every UI string comes from the `i18n` library (one key table, one entry per
-language): `i18n::t("menu.level")` returns `NIVEL` or `LEVEL` depending on the
-active language. It changes **at runtime**:
+language): `i18n::t("menu.level")` returns `NIVEL`, `LEVEL` or `NÍVEL` depending
+on the active language. It changes **at runtime**:
 
-- `ES` / `EN` corner button (menu and game).
-- **IDIOMA** row in settings.
-- `L` key on any screen.
+- `ES` / `EN` / `PT` corner button (menu and game).
+- **IDIOMA** row in settings (three pills).
+- `L` key on any screen: cycles Spanish → English → Portuguese.
 - Console: menu option `5`.
 
-The language is saved in `configuracion.txt` (`language=0|1`), reloaded at
-startup and can be set from the command line (`--idioma es|en`). The web page
+The language is saved in `configuracion.txt` (`language=0|1|2`), reloaded at
+startup and can be set from the command line (`--idioma es|en|pt`). The web page
 (title, hint, footer and `lang` attribute) follows the same language.
 
-Adding a new string means adding one `Entry{key, spanish, english}` row in
-`libs/i18n/src/i18n.cpp` and using the key in `view.cpp`, `app.cpp`,
-`netplay.cpp` or the console; `test_i18n` fails if any key lacks text in either
-language.
+Adding a new string means adding one `Entry{key, spanish, english, portuguese}`
+row in `libs/i18n/src/i18n.cpp` and using the key in `view.cpp`, `app.cpp`,
+`netplay.cpp` or the console; `test_i18n` fails if any key lacks text in any of
+the three languages.
 
 > `configuracion.txt` keys are in English (`theme`, `background`, `animations`,
-> `quality`, `nodes`, `sound`, `board`, `k`, `level`, `language`). The old
+> `quality`, `nodes`, `sound`, `board`, `k`, `level`, `language`, `texto`). The old
 > Spanish keys (`tema`, `fondo`, `animaciones`, `calidad`, `nodos`, `sonido`,
 > `tablero`, `nivel`, `idioma`) are still read for compatibility.
 
@@ -270,6 +283,7 @@ SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
   ./build/apps/sdl/tresenraya_sdl --captura captura.bmp playing 0 --calidad 1      # 2x
 SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
   ./build/apps/sdl/tresenraya_sdl --captura captura.bmp menu 0 --idioma en         # in English
+  ./build/apps/sdl/tresenraya_sdl --captura captura.bmp menu 0 --texto grande      # large text
 ```
 
 Options accept their Spanish **or English** names (`--captura|--capture`,
@@ -321,13 +335,13 @@ Every CI run leaves two ready-to-use packages, each with its SHA-256:
 
 | Platform | File | How to play |
 |---|---|---|
-| Linux x86_64 | `tresenraya-2.6.0-linux-x86_64.tar.gz` | `tar xzf … && ./instalar.sh` (or `./tresenraya_sdl`) |
-| Windows x86_64 | `tresenraya-2.6.0-windows-x86_64.zip` | unzip and run `tresenraya_sdl.exe` |
+| Linux x86_64 | `tresenraya-2.7.0-linux-x86_64.tar.gz` | `tar xzf … && ./instalar.sh` (or `./tresenraya_sdl`) |
+| Windows x86_64 | `tresenraya-2.7.0-windows-x86_64.zip` | unzip and run `tresenraya_sdl.exe` |
 
 - **Download**: **Actions** tab → latest run → *Artifacts* →
   `binarios-linux-x86_64` / `binarios-windows-x86_64` (the web build is
   `web-jugable`).
-- **Releases**: pushing a `v*` tag (e.g. `v2.6.0`) makes
+- **Releases**: pushing a `v*` tag (e.g. `v2.7.0`) makes
   `.github/workflows/binarios.yml` create a **Release** with both binaries
   attached: <https://github.com/omarPVP123131/TicTacToe/releases>.
 - Each package carries `tresenraya_sdl`, `tresenraya_console` and `doc/` with
@@ -358,13 +372,13 @@ checksum), `stats` (history, statistics and the 7-day window), `sound` (valid
 and deterministic WAV), `net` (packets + UDP loopback), `netplay` (two real
 processes play a game over UDP + deterministic fake-clock scenario: ACK, retry,
 dedup, timeout and reconnect), `i18n` (runtime language switch and complete keys
-in both languages), **`fuzz`** (properties of the `record` and `net` decoders
+in all three languages), **`fuzz`** (properties of the `record` and `net` decoders
 with junk bytes: random, truncated, with a recomputed checksum, with extra bytes
 and with single bits flipped; no window, runs under ASan) and `flujo` (the whole
 controller: game against the AI, undo, rematch, statistics, settings round trip,
-language, puzzle, share, demo mode, mouse/keyboard and window geometry; only when
-SDL2 is available). **21 950 checks** in total (17 753 of them from the fuzz
-suite).
+language, puzzle, share, demo mode, mouse/keyboard, window geometry, large text
+and achievements; only when SDL2 is available). **22 139 checks** in total
+(17 753 of them from the fuzz suite).
 
 The web build adds its own headless Chromium test (`tools/web_smoke.py`): PWA
 (manifest and service worker), a full game, the daily challenge, the replay and
@@ -376,9 +390,10 @@ Coverage is measured with `python3 tools/cobertura.py build` (gcov, no lcov).
 ## CI
 
 Six jobs in `.github/workflows/ci.yml`: `motor-y-consola` (g++ and clang++ with
-`-Werror` + console with runtime language switch), `grafico` (Linux + SDL2: 20
-capture states in Spanish and English, 16:9 and high quality, **compared against
-`screenshots/`** so a blank or misaligned screen turns the run red, `ctest`,
+`-Werror` + console with runtime language switch), `grafico` (Linux + SDL2: 23
+capture states in Spanish, English and Portuguese, 16:9, high quality and large
+text, **21 of them compared against `screenshots/`** so a blank, misaligned or
+clipped screen turns the run red, `ctest`,
 **netplay with two real instances** and reproducibility), `windows` (**MSVC** +
 static SDL2, `libs/net` with Winsock2, headless capture), `sanitizadores`
 (**ASan + UBSan**), `cobertura` (gcov) and `determinismo` (identical object
@@ -487,9 +502,10 @@ headless (`--captura`) with fixed sample data.
 
 ## Changelog
 
-See [`CHANGELOG.md`](CHANGELOG.md): everything that changed up to v2.6.0
-(9 libraries, 3 frontends, reliable netplay, resizable window, language switch,
-PWA, daily challenge and puzzle, replay, shareable result, demo mode, verified
+See [`CHANGELOG.md`](CHANGELOG.md): everything that changed up to v2.7.0
+(9 libraries, 3 frontends, reliable netplay, resizable window, three languages,
+large text, PWA, daily challenge and puzzle, replay, shareable result,
+statistics with achievements, demo mode, verified
 web build and full CI).
 
 ## Inspiration

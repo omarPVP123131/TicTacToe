@@ -253,6 +253,32 @@ puedan**.
 - [x] **Documentación**: CHANGELOG 2.6.0, README es/en, `docs/GUIAS.md`,
       `docs/ARQUITECTURA.md`, ADR-26 a ADR-31 y backlog.
 
+### Hito L — Las tres medianas que quedaban (v2.7) ✅ hecho
+
+Lo que se pidió después de v2.6: **terminar todas las medianas**.
+
+- [x] **Tercer idioma (portugués)**: cuarta columna en la tabla de `i18n`
+      (293 claves × 3 idiomas), `Language::Portuguese`, `--idioma pt`, botón
+      `ES/EN/PT`, fila **IDIOMA** con tres píldoras, `L` y la opción `5` de la
+      consola rotan es → en → pt, y la página web cambia `lang`, título, pista,
+      pie y botón de instalar (`shell.html`).
+- [x] **Logros**: `stats::evaluate_achievements(history, today)` (función pura,
+      trece metas con progreso `n/m`) y página 3 de `ESTADISTICAS` con su marca,
+      descripción y cuota; sin ficheros nuevos.
+- [x] **Texto grande**: ajuste **TEXTO: NORMAL / GRANDE** que escala la fuente
+      vectorial ×1,2 (`font::set_scale`), con titulares sin escalar,
+      `fit_px`/`wrap_text` para que nada se recorte y arreglo de paso de las
+      líneas de `CÓMO JUGAR` que se salían de la tarjeta en inglés/portugués.
+- [x] **Pruebas**: `test_i18n` con portugués, `test_stats` con los trece logros
+      y `test_flujo` con el texto grande y el paginador de tres páginas
+      (22 139 comprobaciones).
+- [x] **Capturas y web**: `stats3`, `settings_pt` y `texto_grande` en
+      `screenshots/` (21 pares en `comparar_capturas.py`), las 7 referencias de
+      `screenshots/web/` regeneradas y `web_smoke.py` con dos comprobaciones
+      nuevas (portugués y vuelta al español).
+- [x] **Documentación**: CHANGELOG 2.7.0, README es/en, `docs/GUIAS.md`,
+      `docs/ARQUITECTURA.md`, ADR-32 a ADR-34 y backlog.
+
 ## 3. Backlog listo para copiar como Issues
 
 | # | Título | Etiqueta | Hito |
@@ -342,9 +368,9 @@ puedan**.
 | 10 | Guardar y reanudar la partida | ✅ v2.6 |
 | 11 | Calendario de racha de 28 días | ✅ v2.6 (página 2 de estadísticas) |
 | 12 | Estadísticas por modo | ✅ v2.6 (página 2 de estadísticas) |
-| 13 | Tercer idioma (portugués) | ⬜ pendiente: ~230 claves que traducir y revisar |
-| 14 | Logros | ⬜ pendiente: sistema nuevo (librería + pantalla + pruebas) |
-| 15 | Escala de interfaz / texto grande | ⬜ pendiente: la maquetación es de coordenadas fijas |
+| 13 | Tercer idioma (portugués) | ✅ v2.7 (293 claves × 3 idiomas, `--idioma pt`) |
+| 14 | Logros | ✅ v2.7 (`stats::evaluate_achievements`, página 3 de estadísticas) |
+| 15 | Escala de interfaz / texto grande | ✅ v2.7 (texto grande ×1,2 en la fuente vectorial) |
 | 16 | Exportar el tablero a SVG | ✅ v2.6 |
 
 ## 4. Lo que **no** vamos a hacer (a propósito)

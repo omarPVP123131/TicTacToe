@@ -2,12 +2,83 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.1.0/) y
 [SemVer](https://semver.org/lang/es/). El proyecto se empaqueta como
-`tresenraya` (CPack) con versión **2.6.0**.
+`tresenraya` (CPack) con versión **2.7.0**.
 
 La idea de este proyecto salió de una versión de consola del mismo juego escrita
 por Leonardo (`github.com/Leonardo-dev02`). Todo el código de este repositorio es
 nuevo y propio: 9 librerías, 3 frontends, renderer vectorial propio, pruebas, CI
 y documentación.
+
+---
+
+## [2.7.0] — 2026-12-30 — Tercer idioma (portugués), logros y texto grande
+
+### Añadido
+
+- **Portugués, tercer idioma.** La tabla de `i18n` pasa de tres a cuatro
+  columnas (`Entry{clave, español, inglés, portugués}`, 293 claves) y
+  `Language::Portuguese` se suma a `Spanish` e `English` (`kLanguageCount = 3`).
+  Se cambia con el botón `ES/EN/PT` de la esquina, con la fila **IDIOMA** de la
+  configuración (ahora tres píldoras) o con la tecla `L`, que **rota**
+  español → inglés → portugués; la opción `5` de la consola rota igual y
+  `--idioma pt` lo fija desde la línea de comandos. El ajuste se guarda como
+  `language=0|1|2`, la página web cambia `lang`, título, pista, pie y botón de
+  instalar, y `test_i18n` falla si alguna clave se queda sin traducir en alguno
+  de los tres idiomas (y comprueba que los acentos y los saltos de línea son de
+  verdad).
+- **Logros.** `stats::evaluate_achievements(history, today)` —función pura, sin
+  ficheros nuevos— decide qué trece metas están desbloqueadas a partir del
+  historial: primera victoria, diez victorias, ganar en Normal, ganar en
+  Invencible, empatar con la Invencible, resolver un reto diario, rachas de 3 y
+  de 7 días, resolver 1 y 5 puzles, jugar en 5×5, probar los tres niveles y
+  acumular 50 partidas. Cada una devuelve `{unlocked, progress, target}` con el
+  progreso recortado a la cuota, y la **página 3 de `ESTADISTICAS`** las pinta
+  con su marca, su descripción y el `3/10`. El paginador de la cabecera pasa a
+  ser circular con tres páginas (flechas, o `<` `>` + `Enter`).
+- **Texto grande (accesibilidad).** Nuevo ajuste **TEXTO: NORMAL / GRANDE** en
+  la configuración (`texto=0|1` en `configuracion.txt`, `--texto grande` en la
+  línea de comandos) que multiplica por 1,2 el tamaño de la fuente vectorial en
+  botones, etiquetas y párrafos. Los titulares (`px ≥ 16`) no se escalan —ya
+  ocupan casi todo el ancho— y los textos que no caben en su hueco se encogen lo
+  justo o se parten en varias líneas, así que nada se recorta.
+
+### Cambiado
+
+- Las filas de la configuración pasan de 56 a 50 px de alto para que quepan las
+  diez (la nueva es **TEXTO**), y la escena de estadísticas tiene tres páginas.
+- `CÓMO JUGAR` y la tarjeta de **COMPARTIR** parten sus líneas cuando no caben a
+  lo ancho: con texto grande, y también en inglés y portugués, que antes se
+  salían de la tarjeta.
+- `ESTADÍSTICAS` con texto grande: el subtítulo se encoge entre las flechas de
+  página, la fila de reto/puzle/racha se queda con dos textos (el estado del
+  puzle se ve en el menú y en su pantalla), las filas de la página 2 respiran
+  más y la descripción de los logros se coloca detrás de la columna de nombres.
+- El botón de idioma de la esquina y la fila **IDIOMA** muestran tres opciones;
+  `docs/GUIAS.md`, `docs/ARQUITECTURA.md` y los README hablan de tres idiomas.
+
+### Corregido
+
+- En inglés y portugués las líneas de `CÓMO JUGAR` se salían de la tarjeta
+  (varias pasaban de 444 px): ahora se parten y el interlineado se ajusta para
+  que quepan.
+
+### Pruebas
+
+- `test_i18n`: 187 comprobaciones (antes 120): portugués en las claves
+  muestreadas, textos concretos con acentos, códigos `"pt"`/`"PT"`, `kLanguageCount`
+  y saltos de línea reales en las traducciones.
+- `test_stats`: 158 comprobaciones (antes 75): los trece logros, el recorte del
+  progreso, la racha diaria (con y sin partida de hoy) y el caso «hoy se perdió
+  el reto».
+- `test_flujo`: 214 comprobaciones (antes 180): ciclo de idioma con portugués,
+  fila de texto grande (escala, titulares intactos, persistencia y «por
+  defecto»), paginador de tres páginas y logros rellenados por `refresh_stats`.
+- En total **22 139 comprobaciones** en 12 suites (17 753 del fuzz).
+- `tools/web_smoke.py`: 14 comprobaciones (antes 12), con el paso por portugués
+  y la vuelta al español; las 7 referencias de `screenshots/web/` se han
+  regenerado (ayuda, estadísticas y repetición salen ahora en español).
+- `tools/capturas.py` y `tools/comparar_capturas.py`: 23 capturas y **21 pares**
+  (se suman `stats3`, `settings_pt` y `texto_grande`).
 
 ---
 

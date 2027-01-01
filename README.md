@@ -27,6 +27,8 @@ misma partida en cualquier máquina.
 | ![Repetición](screenshots/replay.png) | ![Cómo jugar](screenshots/help.png) |
 | ![Puzle con pista](screenshots/pista.png) | ![Estadísticas: por modo y calendario](screenshots/stats2.png) |
 | ![Menú con «continuar»](screenshots/menu_continuar.png) | ![Compartir resultado](screenshots/share.png) |
+| ![Estadísticas: logros](screenshots/stats3.png) | ![Configuración en portugués](screenshots/settings_pt.png) |
+| ![Texto grande](screenshots/texto_grande.png) | |
 
 Ventana 16:9 (letterbox, escena 560×780 escalada sin deformar):
 
@@ -45,17 +47,20 @@ Ventana 16:9 (letterbox, escena 560×780 escalada sin deformar):
   lleva número de secuencia y se reenvía hasta recibir `ACK`; si el rival se
   cae o reinicia, la partida se **reconecta sola** (ver
   [Jugar en red](#jugar-en-red-lan)).
-- **Selector de idioma (español / inglés)**: todos los textos viven en la
-  librería `i18n` (tabla por claves) y se cambian **en caliente** sin reiniciar:
-  con el botón `ES/EN` de la esquina, la fila **IDIOMA** de la configuración o la
-  tecla `L`. También cambia la página web (título, pista y pie) y la consola
-  (opción `5`). El idioma se guarda en `configuracion.txt` y se puede fijar
-  desde la línea de comandos (`--idioma en`).
+- **Selector de idioma (español / inglés / portugués)**: todos los textos
+  viven en la librería `i18n` (tabla por claves, 293 entradas × 3 idiomas) y se
+  cambian **en caliente** sin reiniciar: con el botón `ES/EN/PT` de la esquina,
+  la fila **IDIOMA** de la configuración (tres píldoras) o la tecla `L`, que
+  rota español → inglés → portugués. También cambia la página web (título,
+  pista, pie y `lang`) y la consola (opción `5`). El idioma se guarda en
+  `configuracion.txt` y se puede fijar desde la línea de comandos
+  (`--idioma en`, `--idioma pt`).
 - **Configuración gráfica** en la propia interfaz: tema (oscuro / claro / retro /
   **contraste**),
   fondo animado, animaciones, calidad (normal o **alta con supersampling 2×**),
-  contador de nodos de la IA, sonido, tamaño del tablero, K e **idioma**. Los
-  cambios se aplican al instante y se guardan solos en `configuracion.txt`.
+  contador de nodos de la IA, sonido, tamaño del tablero, K, **idioma** y
+  **texto** (normal o **grande**). Los cambios se aplican al instante y se
+  guardan solos en `configuracion.txt`.
 - **Interfaz 100 % vectorial** (ni un bitmap): fuente de trazo propia (sin
   SDL_ttf), iconos de trazo, botones y píldoras redondeados, halos neón,
   degradados, confeti y *shake* al ganar, más efectos animados nuevos — **barrido
@@ -77,18 +82,27 @@ Ventana 16:9 (letterbox, escena 560×780 escalada sin deformar):
   `ESC` menú.
 - **Accesibilidad y movimiento reducido**: la interfaz respeta
   `prefers-reduced-motion` del sistema (se apagan barridos, confeti, rebotes y
-  el vaivén del fondo; los cambios de estado siguen siendo instantáneos), vibra
+  el vaivén del fondo; los cambios de estado siguen siendo instantáneos), tiene
+  un ajuste de **texto grande** (escala la fuente vectorial ×1,2 en botones,
+  etiquetas y párrafos; los titulares no crecen y los textos que no caben en su
+  hueco se encogen o se parten en varias líneas, así que nada se recorta), vibra
   en móvil al colocar una ficha y al ganar (solo en dispositivos táctiles y con
   el sonido activado) y tiene un **tema de alto contraste** (negro y blanco con
   el par azul/ámbar, distinguible con daltonismo, sin medios tonos). En la web,
   un `aria-live` va contando el estado de la partida (turno, última jugada,
   pausa, resultado) para lectores de pantalla.
 - **Historial y estadísticas** por nivel en `historial.txt` (librería `stats`),
-  con pantalla `ESTADISTICAS` de dos páginas: la primera trae barras de
+  con pantalla `ESTADISTICAS` de **tres páginas** (las flechas de la cabecera o
+  `<` `>` + `Enter` pasan de una a otra en círculo): la primera trae barras de
   victorias por nivel, totales, racha del reto diario, estado del puzle de hoy y
   un **mini-gráfico de actividad** con una barra por día de los últimos siete
-  días; la segunda (flechas de la cabecera) resume las partidas **por modo**
-  (IA, reto diario, puzle) y dibuja un **calendario de 28 días**. Ahí están
+  días; la segunda resume las partidas **por modo** (IA, reto diario, puzle) y
+  dibuja un **calendario de 28 días**; la tercera son los **logros**: trece
+  metas (primera victoria, diez victorias, ganar en Normal y en Invencible,
+  empatar con la Invencible, reto diario, rachas de 3 y 7 días, puzles 1 y 5,
+  tablero 5×5, los tres niveles y 50 partidas) con su marca, su descripción y
+  el progreso `3/10`. Se calculan solos a partir del historial
+  (`stats::evaluate_achievements`, función pura sin archivos nuevos). Ahí están
   también `BORRAR` (historial, con confirmación) y la lista de últimas partidas
   para verlas repetidas.
 - **Reto diario**: cada día hay un único reto, **el mismo para todo el mundo**:
@@ -143,19 +157,19 @@ Todos los textos de la interfaz salen de la librería `i18n` (una tabla de
 claves con una entrada por idioma): `i18n::t("menu.level")` devuelve `NIVEL` o
 `LEVEL` según el idioma activo. Se cambia **en caliente**, sin reiniciar:
 
-- Botón `ES` / `EN` de la esquina superior derecha (menú y partida).
-- Fila **IDIOMA** de la configuración.
-- Tecla `L` en cualquier pantalla.
+- Botón `ES` / `EN` / `PT` de la esquina superior derecha (menú y partida).
+- Fila **IDIOMA** de la configuración (tres píldoras).
+- Tecla `L` en cualquier pantalla: rota español → inglés → portugués.
 - En la consola, opción `5` del menú.
 
-El idioma se guarda en `configuracion.txt` (`language=0|1`), se recarga al
-arrancar y se puede fijar desde la línea de comandos (`--idioma es|en`). La
+El idioma se guarda en `configuracion.txt` (`language=0|1|2`), se recarga al
+arrancar y se puede fijar desde la línea de comandos (`--idioma es|en|pt`). La
 página web (título, pista, pie y atributo `lang`) sigue el mismo idioma.
 
-Añadir un texto nuevo es añadir una entrada `Entry{clave, español, inglés}` en
-`libs/i18n/src/i18n.cpp` y usar la clave en `view.cpp`, `app.cpp`, `netplay.cpp`
-o la consola; `test_i18n` falla si alguna clave no tiene texto en los dos
-idiomas.
+Añadir un texto nuevo es añadir una entrada `Entry{clave, español, inglés,
+portugués}` en `libs/i18n/src/i18n.cpp` y usar la clave en `view.cpp`, `app.cpp`,
+`netplay.cpp` o la consola; `test_i18n` falla si alguna clave no tiene texto en
+alguno de los tres idiomas.
 
 > Las claves de `configuracion.txt` están en inglés (`theme`, `background`,
 > `animations`, `quality`, `nodes`, `sound`, `board`, `k`, `level`, `language`).
@@ -271,13 +285,14 @@ SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
   ./build/apps/sdl/tresenraya_sdl --captura captura.bmp playing 0 --calidad 1      # 2x
 SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
   ./build/apps/sdl/tresenraya_sdl --captura captura.bmp menu 0 --idioma en         # en inglés
+  ./build/apps/sdl/tresenraya_sdl --captura captura.bmp menu 0 --texto grande      # texto grande
 ```
 
 Las opciones aceptan su nombre en español **o en inglés** (`--captura|--capture`,
 `--tema|--theme`, `--tablero|--board`, `--puerto|--port`, `--unir|--join`,
 `--autopiloto|--autopilot`, `--rondas|--rounds`, `--idioma|--language`,
-`--calidad|--quality`, `--ventana|--window`, `--sin-config|--no-config`,
-`--exportar|--export`).
+`--texto|--text`, `--calidad|--quality`, `--ventana|--window`,
+`--sin-config|--no-config`, `--exportar|--export`).
 
 `--exportar archivo.csv` vuelca el historial a CSV sin abrir ventana (una fila
 por partida: fecha, resultado, nivel, ganador, modo y jugadas):
@@ -321,12 +336,12 @@ Cada ejecución de CI deja dos paquetes listos para usar, con su SHA-256:
 
 | Plataforma | Archivo | Cómo se juega |
 |---|---|---|
-| Linux x86_64 | `tresenraya-2.6.0-linux-x86_64.tar.gz` | `tar xzf … && ./instalar.sh` (o `./tresenraya_sdl`) |
-| Windows x86_64 | `tresenraya-2.6.0-windows-x86_64.zip` | descomprimir y ejecutar `tresenraya_sdl.exe` |
+| Linux x86_64 | `tresenraya-2.7.0-linux-x86_64.tar.gz` | `tar xzf … && ./instalar.sh` (o `./tresenraya_sdl`) |
+| Windows x86_64 | `tresenraya-2.7.0-windows-x86_64.zip` | descomprimir y ejecutar `tresenraya_sdl.exe` |
 
 - **Descargar**: pestaña **Actions** → última ejecución → *Artifacts* →
   `binarios-linux-x86_64` / `binarios-windows-x86_64` (la web va en `web-jugable`).
-- **Versiones**: al subir una etiqueta `v*` (p. ej. `v2.6.0`) el workflow
+- **Versiones**: al subir una etiqueta `v*` (p. ej. `v2.7.0`) el workflow
   `.github/workflows/binarios.yml` crea la **Release** con los dos binarios
   adjuntos: <https://github.com/omarPVP123131/TicTacToe/releases>.
 - Cada paquete lleva `tresenraya_sdl`, `tresenraya_console` y `doc/` con
@@ -357,14 +372,15 @@ byte + suma), `stats` (historial, estadísticas y ventana de 7 días), `sound` (
 válido y determinista), `net` (empaquetado + loopback UDP), `netplay` (dos
 procesos reales juegan una partida por UDP + escenario determinista con reloj
 falso: ACK, reintento, deduplicado, timeout y reconexión), `i18n` (cambio de
-idioma en caliente y claves completas en los dos idiomas), **`fuzz`** (propiedades
+idioma en caliente y claves completas en los tres idiomas), **`fuzz`** (propiedades
 de los decodificadores `record` y `net` con bytes basura: aleatorios, truncados,
 con la suma recalculada, con bytes de más y con un bit cambiado; sin ventana, corre
 bajo ASan) y `flujo` (el controlador completo: partida contra la IA, deshacer,
 revancha, estadísticas, configuración ida y vuelta, idioma, puzle, compartir, modo
-demostración, ratón/teclado y geometría de ventana; solo si hay SDL2).
+demostración, ratón/teclado, geometría de ventana, texto grande y logros; solo
+si hay SDL2).
 
-En total son **21 950 comprobaciones** (17 753 de ellas del fuzz). La cobertura se
+En total son **22 139 comprobaciones** (17 753 de ellas del fuzz). La cobertura se
 mide con `python3 tools/cobertura.py build` (gcov, sin lcov).
 
 La versión web añade su propia prueba en Chromium headless
@@ -376,10 +392,11 @@ contra `screenshots/web/` (ver [E2E visual](#e2e-visual)).
 ## CI
 
 Seis trabajos en `.github/workflows/ci.yml`: `motor-y-consola` (g++ y clang++ con
-`-Werror` + consola con idioma en caliente), `grafico` (Linux + SDL2: 20 estados
-de captura en español e inglés, 16:9 y calidad alta, **comparadas con las de
-`screenshots/`** para que una pantalla en blanco o descuadrada ponga el run
-rojo, `ctest`, **netplay con dos instancias reales** y reproducibilidad),
+`-Werror` + consola con idioma en caliente), `grafico` (Linux + SDL2: 23 capturas
+en español, inglés y portugués, 16:9, calidad alta y texto grande, **21 de ellas
+comparadas con las de `screenshots/`** para que una pantalla en blanco,
+descuadrada o con el texto recortado ponga el run rojo, `ctest`, **netplay con
+dos instancias reales** y reproducibilidad),
 `windows` (**MSVC** + SDL2 estático, `libs/net` con Winsock2, captura headless),
 `sanitizadores` (**ASan + UBSan**), `cobertura` (gcov) y `determinismo`
 (objetos idénticos entre compilaciones). La web se compila y publica con
@@ -485,10 +502,11 @@ publicar en Pages.
 
 ## Changelog
 
-Ver [`CHANGELOG.md`](CHANGELOG.md): todo lo que cambió hasta la v2.6.0 (9
-librerías, 3 frontends, netplay fiable, ventana redimensionable, selector de
-idioma, PWA instalable, reto y puzle diario, repetición, resultado compartible,
-modo demostración, web verificada y CI completo).
+Ver [`CHANGELOG.md`](CHANGELOG.md): todo lo que cambió hasta la v2.7.0 (9
+librerías, 3 frontends, netplay fiable, ventana redimensionable, tres idiomas,
+texto grande, PWA instalable, reto y puzle diario, repetición, resultado
+compartible, estadísticas con logros, modo demostración, web verificada y CI
+completo).
 
 ## Inspiración
 

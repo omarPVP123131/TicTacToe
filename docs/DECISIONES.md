@@ -243,7 +243,7 @@ frame ya se dibuja en el otro idioma (sin reiniciar ni recargar nada). Las
 claves están en inglés; los textos, en español y en inglés. La librería no tiene
 E/S ni dependencias: el idioma lo fija el frontend desde `configuracion.txt`
 (`language=0|1`) o la línea de comandos (`--idioma es|en`), y la interfaz lo
-cambia con el botón `ES/EN`, la fila IDIOMA de la configuración, la tecla `L` o
+cambia con el botón `ES/EN/PT`, la fila IDIOMA de la configuración, la tecla `L` o
 la opción `5` de la consola. La página web sincroniza su HTML con el mismo
 idioma (`window.TTT_setLang`).
 
@@ -778,6 +778,105 @@ de escritorio tienen `navigator.share`); abrir una ventana con el texto
 
 **Coste.** Un `EM_ASM_INT` con dos promesas y una tecla de texto. El resto del
 flujo no cambia.
+
+**Estado.** Aceptada.
+
+---
+
+## ADR-32 · Tercer idioma: portugués en la misma tabla, sin infraestructura nueva
+
+**Contexto.** El juego tenía dos idiomas y la tabla de `i18n` era
+`Entry{clave, español, inglés}`. Añadir portugués pedía decidir si se guardaba
+en un fichero aparte, en un mapa o en la misma tabla, y cómo se guardaba el
+ajuste y se rotaba el selector.
+
+**Decisión.** Una cuarta columna en la misma tabla
+(`Entry{clave, es, en, pt}`), `Language::Portuguese = 2` y `kLanguageCount = 3`.
+El código de idioma pasa a ser `"pt"` (`language_code`/`language_from_code`, que
+aceptan `"pt"`, `"PT"` y `"portuguese"`), el ajuste se guarda como
+`language=0|1|2`, el botón de la esquina y la fila **IDIOMA** de la
+configuración muestran tres píldoras, la tecla `L` y la opción `5` de la
+consola **rotan** (es → en → pt → es) y `--idioma pt` fija el idioma. La página
+web recibe el índice y cambia `lang`, título, pista, pie y botón de instalar.
+`test_i18n` comprueba que las 293 claves tienen texto en los tres idiomas y que
+las traducciones llevan acentos y `
+` reales.
+
+**Alternativas descartadas.** Un archivo de traducciones por idioma (más E/S y
+más piezas que sincronizar para 293 claves); un mapa en tiempo de ejecución
+(la tabla actual es una búsqueda lineal sin asignar memoria, más barata y
+determinista); traducir solo la interfaz gráfica y dejar la consola en dos
+idiomas (la consola comparte la misma tabla: sale gratis).
+
+**Coste.** Una columna más en la tabla, un `case` en cada sitio que elegía
+idioma y tres píldoras en la fila de configuración (las filas de ajustes pasan
+de 56 a 50 px para que quepan las diez).
+
+**Estado.** Aceptada.
+
+---
+
+## ADR-33 · Logros derivados del historial, sin tabla ni archivo nuevo
+
+**Contexto.** Se querían logros («primera victoria», «diez victorias»…) y había
+dos caminos: guardarlos en un fichero propio (con su formato y su migración) o
+derivarlos del historial que ya existe.
+
+**Decisión.** Derivarlos. `stats::evaluate_achievements(history, today)` es una
+función pura que recorre `history.entries()` y devuelve, para cada uno de los
+trece logros, `{unlocked, progress, target}`; el progreso se recorta a la cuota.
+No hay fichero nuevo, ni formato que versionar, ni manera de que un logro se
+desincronice del historial: si se borra el historial, los logros vuelven a
+cero solos. La racha usa `History::daily_streak(today)` (que ya existía para el
+reto diario) y las reglas de «todos los niveles» y «50 partidas» cuentan sobre
+las entradas. El frontend copia el resultado a `UiState` en `refresh_stats()` y
+la página 3 de `ESTADISTICAS` lo pinta; las pruebas de `test_stats` cubren cada
+regla, el recorte del progreso y el caso «hoy se perdió el reto».
+
+**Alternativas descartadas.** Un `logros.txt` con marcas (habría que
+sincronizarlo con el historial y con `--exportar`/`BORRAR`); calcular los
+logros en la vista (rompería la separación: la vista no sabe de reglas y no se
+podría probar sin SDL).
+
+**Coste.** Un módulo pequeño en `libs/stats` (~120 líneas), tres arrays en
+`UiState`, una página más en `ESTADISTICAS` y 30 comprobaciones nuevas.
+
+**Estado.** Aceptada.
+
+---
+
+## ADR-34 · Texto grande: escala en la fuente, no en la maquetación
+
+**Contexto.** La interfaz está maquetada con coordenadas fijas en una escena
+lógica de 560×780, así que «escala de interfaz» no podía ser un multiplicador
+global de la maquetación sin rehacer todas las medidas. Lo que sí se podía
+escalar era lo que se dibuja: la fuente vectorial.
+
+**Decisión.** Un ajuste **TEXTO: NORMAL / GRANDE** que multiplica por 1,2 el
+`px` de todos los textos en un único punto (`font::set_scale`, aplicado en
+`Canvas::text`, `Canvas::text_gradient` y `font::text_width`). Dos reglas lo
+hacen viable sin tocar la maquetación: (1) los textos de titular (`px ≥ 16`) no
+se escalan, porque ya ocupan casi todo el ancho — el titular del menú cede de 46
+a 41 px para dejar sitio al subtítulo, que sí crece; (2) cuando un texto no cabe
+en su hueco, se encoge lo justo (`fit_px`, con el hueco nunca menor que el ancho
+que ya tenía a escala 1.0, así que con el ajuste apagado nada cambia) o se parte
+en varias líneas (`wrap_text`, con interlineado mínimo de 1,4 veces el alto
+real). Los botones ya tenían auto-ajuste y lo heredan. En la fila de
+reto/puzle/racha de `ESTADISTICAS` y en la pista de «últimas partidas» el hueco
+es tan justo que con texto grande se omiten los textos secundarios (el estado
+del puzle se ve en el menú y en su pantalla).
+
+**Alternativas descartadas.** Escalar la escena lógica (obligaría a reescribir
+`ui.hpp` y todas las medidas de `view.cpp`, y el resultado sería un zoom con
+recortes); un «modo texto» con otra fuente (rompería la identidad vectorial y
+duplicaría la maquetación); dejar que el texto se recortara (exactamente lo que
+había que evitar).
+
+**Coste.** Un ajuste más (fila 10 de configuración, `texto=0|1` en
+`configuracion.txt`, `--texto grande`), dos utilidades de maquetación en
+`view.cpp` y retoques en las pantallas con texto denso. Arregla de paso un
+defecto que ya existía: en inglés y portugués las líneas de `CÓMO JUGAR` se
+salían de la tarjeta; ahora se parten.
 
 **Estado.** Aceptada.
 
