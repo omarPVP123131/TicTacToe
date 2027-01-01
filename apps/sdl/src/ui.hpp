@@ -9,6 +9,8 @@
 
 #include <SDL.h>
 
+#include "stats/achievements.hpp"
+
 #include <cmath>
 #include <cstdint>
 #include <string>
@@ -125,8 +127,12 @@ struct Settings {
     bool sound = true;        // efectos de sonido
     int side = 3;             // tablero N×N
     int k = 3;                // K en línea
-    int language = 0;         // 0 = español, 1 = inglés (i18n::Language)
+    int language = 0;         // 0 = español, 1 = inglés, 2 = portugués (i18n::Language)
+    bool big_text = false;    // texto grande (accesibilidad): escala la fuente ×1.2
 };
+
+/// Escala de la fuente cuando el ajuste «texto grande» está activo.
+inline constexpr float kTextScaleBig = 1.2f;
 
 // --- Pantallas ----------------------------------------------------------------
 enum class Screen { Menu, Playing, Result, Stats, Settings, Replay, Help };
@@ -237,6 +243,7 @@ inline bool is_cell_hover(int h) { return h >= 0 && h < 64; }
 // --- ESTADÍSTICAS: página 2 (resumen por modo y calendario de 28 días) ---------
 inline constexpr int kStatsModes = 3;          // IA, reto diario, puzle
 inline constexpr int kStatsCalendarDays = 28;  // 4 semanas
+inline constexpr int kStatsPages = 3;          // 0 niveles, 1 por modo, 2 logros
 
 struct UiState {
     Settings settings;
@@ -316,6 +323,10 @@ struct UiState {
     int mode_lost[kStatsModes] = {0, 0, 0};
     int mode_draw[kStatsModes] = {0, 0, 0};
     int streak_day[kStatsCalendarDays] = {0};  // 0 sin jugar, 1 jugado, 2 ganado
+    // --- ESTADÍSTICAS, página 3: logros (calculados en refresh_stats) ---
+    int ach_unlocked[stats::kAchievements] = {0};
+    int ach_progress[stats::kAchievements] = {0};
+    int ach_target[stats::kAchievements] = {0};
     std::vector<std::string> recent;              // líneas ya traducidas
     std::vector<int> recent_index;                // índice en history.entries()
     std::vector<char> recent_can_replay;          // ¿la entrada tiene jugadas?
@@ -542,16 +553,16 @@ inline SDL_Rect help_back_rect() { return {160, 616, 240, 52}; }
 inline constexpr int kHelpHintY = 692;
 
 // --- Geometría de CONFIGURACIÓN ---------------------------------------------------
-inline constexpr int kSettingsRowY0 = 122;
-inline constexpr int kSettingsRowH = 56;
-inline constexpr int kSettingsRows = 9;
+inline constexpr int kSettingsRowY0 = 118;
+inline constexpr int kSettingsRowH = 50;
+inline constexpr int kSettingsRows = 10;
 inline SDL_Rect settings_pill(int row, int col, int count) {
     const int w = 96;
     const int gap = 8;
     const int right = 504;
     const int total = count * w + (count - 1) * gap;
     const int x = right - total + col * (w + gap);
-    return {x, kSettingsRowY0 + row * kSettingsRowH + 11, w, 34};
+    return {x, kSettingsRowY0 + row * kSettingsRowH + 8, w, 34};
 }
 inline SDL_Rect settings_back_rect() { return {40, 640, 230, 52}; }
 inline SDL_Rect settings_reset_rect() { return {290, 640, 210, 52}; }
@@ -644,7 +655,7 @@ inline int hover_id_at(Screen screen, int n, int x, int y, bool can_continue = f
         case Screen::Settings: {
             if (in(settings_back_rect())) return kHoverSettingsBack;
             if (in(settings_reset_rect())) return kHoverSettingsReset;
-            const int counts[kSettingsRows] = {4, 2, 2, 2, 2, 2, 3, 3, 2};
+            const int counts[kSettingsRows] = {4, 2, 2, 2, 2, 2, 3, 3, 3, 2};
             for (int row = 0; row < kSettingsRows; ++row) {
                 for (int col = 0; col < counts[row]; ++col) {
                     if (in(settings_pill(row, col, counts[row]))) {

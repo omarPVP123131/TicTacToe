@@ -273,6 +273,21 @@ async def run(url: str, captures: str | None, compare: str | None, update: bool)
         if captures:
             await shot(page, captures, "web-result-en.png")
 
+        # «L» otra vez: portugués (tercer idioma) y de vuelta al español.
+        await page.keyboard.press("l")
+        await page.wait_for_timeout(900)
+        lang_pt = await page.evaluate(
+            "() => ({ lang: document.documentElement.lang, hint: document.getElementById('ttt-hint').textContent })"
+        )
+        assert lang_pt["lang"] == "pt", f"idioma del HTML en portugués: {lang_pt['lang']}"
+        assert lang_pt["hint"].startswith("Clica"), f"pista en portugués: {lang_pt['hint']!r}"
+        checks += 1
+        await page.keyboard.press("l")
+        await page.wait_for_timeout(900)
+        lang_es = await page.evaluate("() => document.documentElement.lang")
+        assert lang_es == "es", f"el ciclo de idioma vuelve al español: {lang_es}"
+        checks += 1
+
         # «V» repite la partida recién terminada; ESC vuelve al resultado.
         await page.keyboard.press("v")
         await page.wait_for_timeout(700)

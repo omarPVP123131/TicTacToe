@@ -19,6 +19,7 @@
 #include "i18n/i18n.hpp"
 #include "record/svg.hpp"
 #include "sound/synth.hpp"
+#include "font.hpp"
 #include "view.hpp"
 
 #ifdef __EMSCRIPTEN__
@@ -137,10 +138,12 @@ void App::load_settings() {
         else if (key == "level" || key == "nivel") ui.level_index = std::clamp(n, 0, 2);
         else if (key == "language" || key == "idioma")
             ui.settings.language = std::clamp(n, 0, i18n::kLanguageCount - 1);
+        else if (key == "texto" || key == "big_text" || key == "text")
+            ui.settings.big_text = (n != 0);
     }
     // El idioma es estado global de la librería i18n: se fija al cargar.
-    i18n::set_language(ui.settings.language == 1 ? i18n::Language::English
-                                                 : i18n::Language::Spanish);
+    i18n::set_language(i18n::language_at(ui.settings.language));
+    apply_text_scale();  // el ajuste «texto grande» también es global (fuente)
     // Saneamiento: el tablero es N×N con K en línea y K nunca supera N.
     ui.settings.side = std::clamp(ui.settings.side, 3, 5);
     if (ui.settings.k > ui.settings.side) ui.settings.k = ui.settings.side;
@@ -162,7 +165,12 @@ void App::save_settings() {
         << "board=" << s.side << '\n'
         << "k=" << s.k << '\n'
         << "level=" << ui.level_index << '\n'
-        << "language=" << s.language << '\n';
+        << "language=" << s.language << '\n'
+        << "texto=" << (s.big_text ? 1 : 0) << '\n';
+}
+
+void App::apply_text_scale() {
+    font::set_scale(ui.settings.big_text ? ui::kTextScaleBig : 1.0f);
 }
 
 // --- Partida a medias ----------------------------------------------------------
@@ -339,6 +347,7 @@ void App::reset_settings(std::uint32_t now) {
     engine.set_level(level_from_index(ui.level_index));
     sfx.set_enabled(ui.settings.sound);
     i18n::set_language(i18n::Language::Spanish);
+    apply_text_scale();  // «por defecto» también devuelve el texto a su tamaño
     if (game.history().empty()) {
         game = game::Session(domain::PLAYER_X, ui.settings.side, ui.settings.k);
     }
@@ -420,6 +429,14 @@ void App::refresh_stats() {
             if (e.result == stats::Result::XWins) ui.streak_day[i] = 2;
             else if (ui.streak_day[i] == 0) ui.streak_day[i] = 1;
         }
+    }
+
+    // Página 3: logros (función pura del historial y de la fecha de hoy).
+    const std::vector<stats::AchievementState> ach = stats::evaluate_achievements(history, today);
+    for (int i = 0; i < stats::kAchievements && i < static_cast<int>(ach.size()); ++i) {
+        ui.ach_unlocked[i] = ach[static_cast<std::size_t>(i)].unlocked ? 1 : 0;
+        ui.ach_progress[i] = ach[static_cast<std::size_t>(i)].progress;
+        ui.ach_target[i] = ach[static_cast<std::size_t>(i)].target;
     }
 
     ui.recent.clear();
@@ -876,8 +893,8 @@ void App::toggle_sound() {
 }
 
 void App::toggle_language() {
-    ui.settings.language = (ui.settings.language == 1) ? 0 : 1;
-    i18n::set_language(ui.settings.language == 1 ? i18n::Language::English : i18n::Language::Spanish);
+    ui.settings.language = (ui.settings.language + 1) % i18n::kLanguageCount;
+    i18n::set_language(i18n::language_at(ui.settings.language));
     refresh_stats();  // las etiquetas del historial salen de la tabla
     save_settings();
     sfx.play(sound::click());
@@ -1135,10 +1152,15 @@ void App::apply_setting_row(int row, int col) {
             }
             break;
         }
-        case 8:  // IDIOMA (español / inglés): cambia en caliente
-            s.language = (col == 1) ? 1 : 0;
-            i18n::set_language(s.language == 1 ? i18n::Language::English : i18n::Language::Spanish);
+        case 8:  // IDIOMA (español / inglés / portugués): cambia en caliente
+            s.language = col;
+            i18n::set_language(i18n::language_at(s.language));
             refresh_stats();  // las etiquetas del historial salen de la tabla
+            break;
+        case 9:  // TEXTO GRANDE (accesibilidad): escala la fuente vectorial
+            s.big_text = (col == 1);
+            apply_text_scale();
+            refresh_stats();
             break;
         default:
             return;
@@ -1364,7 +1386,10 @@ void App::activate_hover(std::uint32_t now) {
             } else if (h == ui::kHoverStatsClear) {
                 clear_history(now);
             } else if (h == ui::kHoverStatsPrev || h == ui::kHoverStatsNext) {
-                ui.stats_page = 1 - ui.stats_page;  // con dos páginas, girar es lo mismo
+                // Tres páginas: la flecha avanza y la otra retrocede (con
+                // tres, «una menos» y «una más» ya no son lo mismo).
+                ui.stats_page = (ui.stats_page + (h == ui::kHoverStatsNext ? 1 : ui::kStatsPages - 1)) %
+                                ui::kStatsPages;
                 ui.hover = ui::kHoverNone;
                 sfx.play(sound::click());
             } else if (h <= ui::kHoverRecentBase && h > ui::kHoverRecentBase - 4) {

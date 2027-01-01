@@ -34,7 +34,47 @@ constexpr float kPi = 3.14159265358979f;
 
 // Posición vertical del texto para que quede centrado en un rectángulo.
 float centered_y(float top, float height, float px) {
+    px = font::scaled_px(px);  // el texto se dibuja escalado: se centra a su alto real
     return top + (height - px) * 0.5f + px * 0.02f;
+}
+
+
+// --- Utilidades de maquetación de texto ---------------------------------------
+// «Texto grande» escala la fuente, pero las cajas no crecen. Cuando un texto no
+// cabe en su hueco se encoge lo justo (`fit_px`) o se parte en varias líneas
+// (`wrap_text`). Con la escala a 1.0 nada cambia: el hueco nunca es más pequeño
+// que el ancho que el texto ya tenía a tamaño normal.
+
+// Tamaño de un texto para que quepa en `max_w` (sin bajar de su ancho normal).
+float fit_px(std::string_view s, float px, float max_w, float tracking = 0.0f) {
+    const float base = font::text_width_raw(s, px, tracking);
+    const float w = font::text_width(s, px, tracking);
+    const float limit = std::max(base, max_w);
+    if (w <= limit || w <= 0.001f) return px;
+    return px * limit / w;
+}
+
+// Parte un texto en líneas que quepan en `max_w`, cortando por espacios.
+std::vector<std::string> wrap_text(std::string_view s, float px, float max_w, float tracking) {
+    std::vector<std::string> out;
+    std::string line;
+    std::size_t i = 0;
+    while (i < s.size()) {
+        std::size_t j = s.find(' ', i);
+        if (j == std::string_view::npos) j = s.size();
+        const std::string word(s.substr(i, j - i));
+        i = j + 1;
+        if (word.empty()) continue;
+        const std::string candidate = line.empty() ? word : line + " " + word;
+        if (!line.empty() && font::text_width(candidate, px, tracking) > max_w) {
+            out.push_back(line);
+            line = word;
+        } else {
+            line = candidate;
+        }
+    }
+    if (!line.empty()) out.push_back(line);
+    return out;
 }
 
 // Onda suave 0..1 (seno): sirve para pulsos, brillos y destellos. El tiempo
@@ -293,7 +333,9 @@ void draw_language_button(Canvas& cv, const ui::UiState& ui, const Palette& p) {
     }
     cv.round_rect(x, y, w, h, 14.0f, hover ? p.card_hi : p.card);
     cv.round_rect_ring(x, y, w, h, 14.0f, 1.4f, hover ? ui::mix(p.border, p.accent, 0.8f) : p.border);
-    const char* code = i18n::language() == i18n::Language::English ? "EN" : "ES";
+    const char* code = i18n::language() == i18n::Language::English
+                           ? "EN"
+                           : (i18n::language() == i18n::Language::Portuguese ? "PT" : "ES");
     cv.text(code, x + w * 0.5f, centered_y(y, h, 15.0f), 15.0f,
             hover ? p.text : ui::mix(p.text_dim, p.text, 0.45f), gfx::kCenter, 1.0f);
 }
@@ -606,9 +648,12 @@ void draw_menu(Canvas& cv, const ui::UiState& ui, const Palette& p) {
                        6.0f + 4.0f * tw, p.highlight, static_cast<Uint8>(90 + 130 * tw));
         }
     }
-    cv.text_shadow(i18n::t("app.title"), cx, title_y, 46.0f, p.accent, gfx::kCenter, 2.5f, 3.0f,
+    // Con «texto grande» el subtítulo crece hacia abajo: el titular cede unos
+    // píxeles para que no se pisen (el resto de la pantalla no se mueve).
+    const float title_px = ui.settings.big_text ? 41.0f : 46.0f;
+    cv.text_shadow(i18n::t("app.title"), cx, title_y, title_px, p.accent, gfx::kCenter, 2.5f, 3.0f,
                    90);
-    cv.text_gradient(i18n::t("app.title"), cx, title_y, 46.0f, ui::lighten(p.accent, 0.15f),
+    cv.text_gradient(i18n::t("app.title"), cx, title_y, title_px, ui::lighten(p.accent, 0.15f),
                      p.player_x, gfx::kCenter);
     cv.text(i18n::t("menu.pick_mode"), cx, static_cast<float>(ui::kMenuSubtitleY), 12.0f,
             p.text_dim, gfx::kCenter, 1.6f);
@@ -647,8 +692,24 @@ void draw_menu(Canvas& cv, const ui::UiState& ui, const Palette& p) {
         const bool pressed = ui::is_pressed(ui, modes[i].hover_id);
         draw_button(cv, r, modes[i].title, BtnKind::Secondary, ui, hover, pressed, false,
                     modes[i].icon, true, p);
+        // La descripción va a la derecha del título (que va centrado con su
+        // icono). Si «texto grande» los agranda, la descripción se encoge al
+        // hueco que queda entre el título y el borde de la tarjeta.
+        const float h = static_cast<float>(r.h);
+        const float w = static_cast<float>(r.w);
+        const float btn_px = std::min(22.0f, std::max(10.0f, h * 0.34f));
+        const float icon_size = std::min(h * 0.52f, 26.0f);
+        const float gap = 10.0f;
+        float title_w = font::text_width(modes[i].title, btn_px, 0.6f);
+        const float avail = w - 14.0f - (icon_size + gap);
+        if (title_w > avail) title_w = avail;
+        const float title_right =
+            static_cast<float>(r.x) + w * 0.5f + (title_w + gap + icon_size) * 0.5f;
+        const float desc_slot =
+            std::max(60.0f, static_cast<float>(r.x + r.w - 18) - title_right - 10.0f);
         cv.text(modes[i].desc, static_cast<float>(r.x + r.w - 18.0f),
-                centered_y(static_cast<float>(r.y), static_cast<float>(r.h), 10.0f), 10.0f,
+                centered_y(static_cast<float>(r.y), static_cast<float>(r.h), 10.0f),
+                fit_px(modes[i].desc, 10.0f, desc_slot, 0.5f),
                 hover ? ui::mix(p.text_dim, p.text, 0.5f) : p.text_dim, gfx::kRight, 0.5f);
         // La tarjeta del reto diario indica si hoy ya está hecho y la racha.
     }
@@ -1088,11 +1149,29 @@ void draw_share(Canvas& cv, const ui::UiState& ui, const Palette& p) {
                      ui::lighten(p.accent, 0.15f), p.accent2, gfx::kCenter);
 
     // Líneas del texto (las mismas que van al portapapeles, sin emojis: la
-    // fuente vectorial no los dibuja).
+    // fuente vectorial no los dibuja). Si una línea no cabe a lo ancho de la
+    // tarjeta (típico con «texto grande») se parte y el interlineado se aprieta.
+    const float share_inner = cw - 30.0f;
+    float line_px = 13.0f;
+    float spacing = 30.0f;
+    std::vector<std::string> lines;
+    for (int attempt = 0; attempt < 4; ++attempt) {
+        lines.clear();
+        for (const std::string& line : ui.share_lines) {
+            const std::vector<std::string> parts = wrap_text(line, line_px, share_inner, 0.8f);
+            lines.insert(lines.end(), parts.begin(), parts.end());
+        }
+        const int n = static_cast<int>(lines.size());
+        spacing = n > 1 ? (100.0f - line_px) / static_cast<float>(n - 1) : 30.0f;
+        spacing = std::min(30.0f, spacing);
+        const float drawn = line_px * font::scale_for(line_px);
+        if (n <= 1 || spacing >= drawn * 1.4f) break;
+        line_px *= 0.9f;
+    }
     float y = cy + 96.0f;
-    for (const std::string& line : ui.share_lines) {
-        cv.text(line, mid, y, 13.0f, p.text, gfx::kCenter, 0.8f);
-        y += 30.0f;
+    for (const std::string& line : lines) {
+        cv.text(line, mid, y, line_px, p.text, gfx::kCenter, 0.8f);
+        y += spacing;
     }
     cv.quad(cx + 40.0f, cy + 196.0f, cw - 80.0f, 1.0f, ui::with_alpha(p.border, 150));
     const bool sent = ui.share_sheet || ui.share_copied;
@@ -1108,6 +1187,69 @@ void draw_share(Canvas& cv, const ui::UiState& ui, const Palette& p) {
 }
 
 // --- Pantalla: ESTADÍSTICAS ----------------------------------------------------------------
+// Página 3 de ESTADÍSTICAS: logros. Cada fila lleva su marca (llena si está
+// desbloqueado), el nombre, la descripción y el progreso (3/10).
+void draw_stats_achievements(Canvas& cv, const ui::UiState& ui, const Palette& p) {
+    static const char* kNames[stats::kAchievements] = {
+        "ach.first_win",  "ach.ten_wins",       "ach.win_normal",   "ach.win_invincible",
+        "ach.draw_invincible", "ach.daily_one", "ach.streak_3",     "ach.streak_7",
+        "ach.puzzle_one", "ach.puzzle_five",    "ach.big_board",    "ach.all_levels",
+        "ach.veteran"};
+    static const char* kDescs[stats::kAchievements] = {
+        "ach.first_win_d",  "ach.ten_wins_d",       "ach.win_normal_d",   "ach.win_invincible_d",
+        "ach.draw_invincible_d", "ach.daily_one_d", "ach.streak_3_d",     "ach.streak_7_d",
+        "ach.puzzle_one_d", "ach.puzzle_five_d",    "ach.big_board_d",    "ach.all_levels_d",
+        "ach.veteran_d"};
+
+    int unlocked = 0;
+    for (int i = 0; i < stats::kAchievements; ++i) unlocked += ui.ach_unlocked[i] ? 1 : 0;
+    cv.text(std::string(i18n::t("stats.ach_title")) + "  " + std::to_string(unlocked) + "/" +
+                std::to_string(stats::kAchievements),
+            56.0f, 136.0f, 9.0f, p.text_dim, gfx::kLeft, 1.4f);
+
+    const float x0 = 60.0f;
+    const float right = 504.0f;
+    const float row_h = 24.0f;
+    const float y0 = 152.0f;
+    for (int i = 0; i < stats::kAchievements; ++i) {
+        const float y = y0 + static_cast<float>(i) * row_h;
+        const bool on = ui.ach_unlocked[i] != 0;
+        // Marca: cuadradito lleno si está desbloqueado, hueco si no.
+        cv.round_rect(x0, y + 4.0f, 13.0f, 13.0f, 4.0f,
+                      on ? p.accent : ui::with_alpha(p.bg_top, 190));
+        cv.round_rect_ring(x0, y + 4.0f, 13.0f, 13.0f, 4.0f, 1.1f,
+                           ui::with_alpha(on ? p.accent : p.border, on ? 255 : 190));
+        if (on) {
+            // Tick dentro del cuadradito (dos trazos).
+            const float tx = x0 + 3.2f;
+            const float ty = y + 10.6f;
+            const float t1[4] = {tx, ty, tx + 2.4f, ty + 2.6f};
+            const float t2[4] = {tx + 2.4f, ty + 2.6f, tx + 7.0f, ty - 2.6f};
+            cv.polyline(t1, 2, 1.7f, ui::with_alpha(p.bg_top, 255), false);
+            cv.polyline(t2, 2, 1.7f, ui::with_alpha(p.bg_top, 255), false);
+        }
+        cv.text(i18n::t(kNames[i]), x0 + 22.0f, y + 3.0f, 9.5f, on ? p.text : p.text_dim,
+                gfx::kLeft, 0.7f);
+        // Con «texto grande» la descripción se coloca detrás de la columna de
+        // nombres (manda la más ancha) para tener sitio hasta el progreso.
+        float desc_x = 300.0f;
+        if (ui.settings.big_text) {
+            float name_w = 0.0f;
+            for (int k = 0; k < stats::kAchievements; ++k) {
+                name_w = std::max(name_w, font::text_width(i18n::t(kNames[k]), 9.5f, 0.7f));
+            }
+            desc_x = std::min(300.0f, x0 + 22.0f + name_w + 12.0f);
+        }
+        cv.text(i18n::t(kDescs[i]), desc_x, y + 4.0f,
+                fit_px(i18n::t(kDescs[i]), 8.0f, right - desc_x - 44.0f, 0.4f),
+                ui::with_alpha(p.text_dim, on ? 215 : 150), gfx::kLeft, 0.4f);
+        const int target = ui.ach_target[i] > 0 ? ui.ach_target[i] : 1;
+        const int progress = ui.ach_progress[i];
+        cv.text(std::to_string(progress) + "/" + std::to_string(target), right, y + 3.0f, 8.5f,
+                on ? p.accent2 : ui::with_alpha(p.text_dim, 190), gfx::kRight, 0.5f);
+    }
+}
+
 // Página 1 de ESTADÍSTICAS: niveles, totales, reto y puzle de hoy, actividad de
 // los últimos 7 días y últimas partidas.
 void draw_stats_levels(Canvas& cv, const ui::UiState& ui, const Palette& p) {
@@ -1189,22 +1331,29 @@ void draw_stats_levels(Canvas& cv, const ui::UiState& ui, const Palette& p) {
     // Reto diario: si hoy ya está hecho y la racha de días seguidos ganados.
     {
         const float y = 402.0f;
-        cv.text(i18n::t(ui.daily_today_done ? "stats.daily_today" : "stats.daily_today_todo"), 56.0f,
-                y, 9.5f, ui.daily_today_done ? p.accent : p.text_dim, gfx::kLeft, 0.6f);
+        // Tres textos en una línea: cada uno tiene su hueco y se encoge si
+        // «texto grande» lo saca de él (con la escala a 1.0 no se tocan).
+        const char* reto = i18n::t(ui.daily_today_done ? "stats.daily_today" : "stats.daily_today_todo");
+        cv.text(reto, 56.0f, y, fit_px(reto, 9.5f, 150.0f, 0.6f),
+                ui.daily_today_done ? p.accent : p.text_dim, gfx::kLeft, 0.6f);
         const std::string streak = std::string(i18n::t("stats.daily_streak")) +
                                    std::to_string(ui.daily_streak) +
                                    std::string(i18n::t("stats.daily_days"));
-        cv.text(streak, 504.0f, y, 9.5f, ui.daily_streak > 0 ? p.accent2 : p.text_dim,
-                gfx::kRight, 0.6f);
-        // Puzle de hoy: resuelto, pendiente o fallado (en el centro de la línea).
-        const char* pz = ui.puzzle_today_state == 1   ? "stats.puzzle_today"
-                         : ui.puzzle_today_state == 2 ? "stats.puzzle_failed"
-                                                      : "stats.puzzle_today_todo";
-        cv.text(i18n::t(pz), 280.0f, y, 9.5f,
-                ui.puzzle_today_state == 1 ? p.accent
-                : ui.puzzle_today_state == 2 ? ui::with_alpha(p.text_dim, 200)
-                                             : p.text_dim,
-                gfx::kCenter, 0.6f);
+        cv.text(streak, 504.0f, y, fit_px(streak, 9.5f, 158.0f, 0.6f),
+                ui.daily_streak > 0 ? p.accent2 : p.text_dim, gfx::kRight, 0.6f);
+        // Puzle de hoy: resuelto, pendiente o fallado (en el centro de la
+        // línea). Con «texto grande» no caben tres textos en la fila: el
+        // estado del puzle se ve en la tarjeta del menú y en su pantalla.
+        if (!ui.settings.big_text) {
+            const char* pz = ui.puzzle_today_state == 1   ? "stats.puzzle_today"
+                             : ui.puzzle_today_state == 2 ? "stats.puzzle_failed"
+                                                          : "stats.puzzle_today_todo";
+            cv.text(i18n::t(pz), 280.0f, y, 9.5f,
+                    ui.puzzle_today_state == 1 ? p.accent
+                    : ui.puzzle_today_state == 2 ? ui::with_alpha(p.text_dim, 200)
+                                                 : p.text_dim,
+                    gfx::kCenter, 0.6f);
+        }
     }
 
     // Mini-gráfico de actividad: una barra por día de los últimos 7 días.
@@ -1255,8 +1404,11 @@ void draw_stats_levels(Canvas& cv, const ui::UiState& ui, const Palette& p) {
         if (i < ui.recent_can_replay.size() && ui.recent_can_replay[i]) any_replayable = true;
     }
     if (any_replayable) {
+        // La pista va a la derecha del título: con «texto grande» se encoge
+        // para no pisarlo (el hueco es lo que queda entre los dos).
         cv.text(i18n::t("stats.recent_hint"), 504.0f,
-                static_cast<float>(ui::kStatsRecentY - 26.0f), 8.5f,
+                static_cast<float>(ui::kStatsRecentY - 26.0f),
+                fit_px(i18n::t("stats.recent_hint"), 8.5f, 288.0f, 0.6f),
                 ui::with_alpha(p.text_dim, 210), gfx::kRight, 0.6f);
     }
     if (ui.recent.empty()) {
@@ -1296,7 +1448,9 @@ void draw_stats_modes(Canvas& cv, const ui::UiState& ui, const Palette& p) {
     const char* names[ui::kStatsModes] = {i18n::t("stats.mode_ai"), i18n::t("stats.mode_daily"),
                                           i18n::t("stats.mode_puzzle")};
     for (int i = 0; i < ui::kStatsModes; ++i) {
-        const float y = 158.0f + static_cast<float>(i) * 40.0f;
+        // Con «texto grande» las filas respiran un poco más: la línea de
+        // «N partidas» crece y, si no, se pegaría a la fila siguiente.
+        const float y = 158.0f + static_cast<float>(i) * (ui.settings.big_text ? 44.0f : 40.0f);
         const int total = ui.mode_total[i];
         cv.text(names[i], x0, y, 13.0f, p.text, gfx::kLeft, 0.9f);
         cv.text(std::to_string(ui.mode_won[i]) + i18n::t("stats.w_short") + " " +
@@ -1371,8 +1525,12 @@ void draw_stats(Canvas& cv, const ui::UiState& ui, const Palette& p) {
                    gfx::kCenter, 2.0f, 3.0f, 80);
     cv.text_gradient(i18n::t("stats.title"), ui::kScreenWidth * 0.5f, 44.0f, 30.0f,
                      ui::lighten(p.accent, 0.15f), p.accent2, gfx::kCenter);
-    cv.text(i18n::t(ui.stats_page == 1 ? "stats.subtitle2" : "stats.subtitle"),
-            ui::kScreenWidth * 0.5f, 86.0f, 10.5f, p.text_dim, gfx::kCenter, 1.4f);
+    const char* subtitulo = ui.stats_page == 2 ? "stats.subtitle3"
+                            : (ui.stats_page == 1 ? "stats.subtitle2" : "stats.subtitle");
+    // El subtítulo va entre las dos flechas de página: si «texto grande» lo
+    // ensancha, se encoge lo justo para no pisarlas.
+    cv.text(i18n::t(subtitulo), ui::kScreenWidth * 0.5f, 86.0f,
+            fit_px(i18n::t(subtitulo), 10.5f, 376.0f, 1.4f), p.text_dim, gfx::kCenter, 1.4f);
 
     // Tarjeta con las tres filas de niveles.
     const SDL_Rect card{40, ui::kStatsCardY, 480, ui::kStatsCardH};
@@ -1388,6 +1546,8 @@ void draw_stats(Canvas& cv, const ui::UiState& ui, const Palette& p) {
 
     if (ui.stats_page == 1) {
         draw_stats_modes(cv, ui, p);
+    } else if (ui.stats_page == 2) {
+        draw_stats_achievements(cv, ui, p);
     } else {
         draw_stats_levels(cv, ui, p);
     }
@@ -1439,7 +1599,13 @@ void draw_settings(Canvas& cv, const ui::UiState& ui, const Palette& p) {
         {i18n::t("settings.sound"), {i18n::t("common.on"), i18n::t("common.off"), ""}, 2},
         {i18n::t("settings.board"), {"3", "4", "5"}, 3},
         {i18n::t("settings.k"), {"3", "4", "5"}, 3},
-        {i18n::t("settings.language"), {i18n::t("settings.language_es"), i18n::t("settings.language_en"), ""}, 2},
+        {i18n::t("settings.language"),
+         {i18n::t("settings.language_es"), i18n::t("settings.language_en"),
+          i18n::t("settings.language_pt")},
+         3},
+        {i18n::t("settings.text"),
+         {i18n::t("settings.text_normal"), i18n::t("settings.text_big"), ""},
+         2},
     };
     const ui::Settings& s = ui.settings;
 
@@ -1470,6 +1636,7 @@ void draw_settings(Canvas& cv, const ui::UiState& ui, const Palette& p) {
                     disabled = (3 + col) > s.side;  // K no puede superar N
                     break;
                 case 8: selected = s.language == col; break;
+                case 9: selected = (col == 1) == s.big_text; break;
             }
             const bool hover = ui.hover == hid && !disabled;
             draw_button(cv, r, rows[row].options[col], BtnKind::Pill, ui, hover,
@@ -1608,10 +1775,34 @@ void draw_help(Canvas& cv, const ui::UiState& ui, const Palette& p) {
         cv.round_rect_ring(x, y, w, h, 20.0f, 1.3f, ui::with_alpha(p.border, 200));
         draw_edge_sheen(cv, x, y, w, 20.0f, ui, p.accent2, 0.15f * static_cast<float>(i));
         cv.text(sections[i].title, x + 18.0f, y + 10.0f, 10.0f, p.accent, gfx::kLeft, 1.4f);
-        for (int l = 0; l < 4; ++l) {
-            if (sections[i].lines[l][0] == '\0') continue;
-            cv.text(sections[i].lines[l], x + 18.0f, y + 32.0f + static_cast<float>(l) * 20.0f,
-                    10.5f, p.text, gfx::kLeft, 0.4f);
+        // Cuerpo de la tarjeta: cada línea se parte si no cabe a lo ancho (con
+        // «texto grande» o en idiomas de frases más largas, como el inglés) y
+        // el interlineado se ajusta para que todo quepa dentro de la tarjeta.
+        const float inner = w - 36.0f;
+        float body_px = 10.5f;
+        float spacing = 20.0f;
+        std::vector<std::string> lines;
+        for (int attempt = 0; attempt < 4; ++attempt) {
+            lines.clear();
+            for (int l = 0; l < 4; ++l) {
+                if (sections[i].lines[l][0] == '\0') continue;
+                const std::vector<std::string> parts =
+                    wrap_text(sections[i].lines[l], body_px, inner, 0.4f);
+                lines.insert(lines.end(), parts.begin(), parts.end());
+            }
+            const int n = static_cast<int>(lines.size());
+            spacing = n > 1 ? (80.0f - body_px) / static_cast<float>(n - 1) : 20.0f;
+            spacing = std::min(20.0f, spacing);
+            // El interlineado nunca baja de 1.4 veces el alto real del texto
+            // (con la escala aplicada): si no cabe, se encoge un paso y se
+            // vuelve a partir.
+            const float drawn = body_px * font::scale_for(body_px);
+            if (n <= 1 || spacing >= drawn * 1.4f) break;
+            body_px *= 0.88f;
+        }
+        for (std::size_t l = 0; l < lines.size(); ++l) {
+            cv.text(lines[l], x + 18.0f, y + 32.0f + static_cast<float>(l) * spacing, body_px,
+                    p.text, gfx::kLeft, 0.4f);
         }
     }
 

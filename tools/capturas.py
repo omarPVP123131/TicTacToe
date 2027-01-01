@@ -31,8 +31,10 @@ SHOTS = [
     ("result.png", ["result", "0"]),
     ("stats.png", ["stats", "0"]),
     ("stats2.png", ["stats2", "0"]),
+    ("stats3.png", ["stats3", "0"]),
     ("settings.png", ["settings", "0"]),
     ("settings_en.png", ["settings", "0", "--idioma", "en"]),
+    ("settings_pt.png", ["settings", "0", "--idioma", "pt"]),
     ("online.png", ["online", "0"]),
     ("replay.png", ["replay", "0"]),
     ("help.png", ["help", "0"]),
@@ -40,6 +42,7 @@ SHOTS = [
     ("pista.png", ["pista", "0"]),
     ("share.png", ["share", "0"]),
     ("attract.png", ["attract", "0"]),
+    ("texto_grande.png", ["menu", "0", "--texto", "grande"]),
     ("ventana_16x9.png", ["menu", "0", "--ventana", "1280", "720"]),
 ]
 

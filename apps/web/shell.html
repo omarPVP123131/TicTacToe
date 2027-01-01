@@ -101,17 +101,27 @@
         // TTT_setLang cada vez que cambia el idioma del juego, así que la página
         // acompaña al canvas sin recargar nada.
         window.TTT_setLang = function (langIndex) {
-            var en = (langIndex === 1);
-            document.documentElement.lang = en ? 'en' : 'es';
+            var texts = [
+                { code: 'es',
+                  hint: 'Clic en una celda para jugar · Flechas + Enter también funcionan',
+                  foot: 'Compilado a WebAssembly con Emscripten · C++17',
+                  install: 'Instalar aplicación' },
+                { code: 'en',
+                  hint: 'Click a cell to play · Arrow keys + Enter also work',
+                  foot: 'Compiled to WebAssembly with Emscripten · C++17',
+                  install: 'Install app' },
+                { code: 'pt',
+                  hint: 'Clica numa célula para jogar · Setas + Enter também funcionam',
+                  foot: 'Compilado para WebAssembly com Emscripten · C++17',
+                  install: 'Instalar aplicação' }
+            ];
+            var tt = texts[langIndex] || texts[0];
+            document.documentElement.lang = tt.code;
             document.getElementById('ttt-title').textContent = 'Tres en Raya';
-            document.getElementById('ttt-hint').textContent = en
-                ? 'Click a cell to play · Arrow keys + Enter also work'
-                : 'Clic en una celda para jugar · Flechas + Enter también funcionan';
-            document.getElementById('ttt-footer').textContent = en
-                ? 'Compiled to WebAssembly with Emscripten · C++17'
-                : 'Compilado a WebAssembly con Emscripten · C++17';
+            document.getElementById('ttt-hint').textContent = tt.hint;
+            document.getElementById('ttt-footer').textContent = tt.foot;
             var b = document.getElementById('ttt-install');
-            if (b) b.textContent = en ? 'Install app' : 'Instalar aplicación';
+            if (b) b.textContent = tt.install;
         };
         // Idioma inicial por defecto (español) hasta que el juego arranca.
         window.TTT_setLang(0);

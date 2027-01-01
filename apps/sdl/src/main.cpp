@@ -16,7 +16,8 @@
 //    --unir IP[:P]             buscar rival en esa IP (o IP:puerto)
 //    --autopiloto [--rondas N] juega solo contra otra instancia (CI)
 //    --tema 0|1|2              tema visual (0 oscuro, 1 claro, 2 retro)
-//    --idioma es|en            idioma de la interfaz (se puede cambiar en el juego)
+//    --idioma es|en|pt        idioma de la interfaz (se puede cambiar en el juego)
+//    --texto grande|normal    tamaño del texto (accesibilidad)
 //    --tablero N K             tablero N×N con K en línea
 //    --sin-config              no leer/guardar configuracion.txt
 //    --exportar <archivo.csv>  vuelca el historial en CSV y sale (sin ventana)
@@ -215,7 +216,7 @@ void prepare_capture(app::App& app, const std::string& state, std::uint32_t now)
         }
         app.ui.win_time = static_cast<int>(now) - 260;  // confeti a media altura
         app.ui.screen = ui::Screen::Result;
-    } else if (state == "stats" || state == "stats2") {
+    } else if (state == "stats" || state == "stats2" || state == "stats3") {
         app.ui.stats_easy_w = 7;
         app.ui.stats_easy_l = 2;
         app.ui.stats_easy_d = 1;
@@ -266,6 +267,18 @@ void prepare_capture(app::App& app, const std::string& state, std::uint32_t now)
             const int cal[ui::kStatsCalendarDays] = {2, 1, 0, 2, 2, 0, 1, 2, 0, 0, 1, 2, 0, 2,
                                                      1, 2, 2, 0, 1, 0, 2, 2, 1, 0, 0, 2, 1, 2};
             for (int i = 0; i < ui::kStatsCalendarDays; ++i) app.ui.streak_day[i] = cal[i];
+        } else if (state == "stats3") {
+            // «stats3» es la página 3 (logros), con datos de ejemplo: ocho
+            // desbloqueados y el resto a medias.
+            app.ui.stats_page = 2;
+            const int unl[stats::kAchievements] = {1, 1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 1, 0};
+            const int prog[stats::kAchievements] = {1, 7, 1, 0, 1, 1, 2, 2, 1, 2, 1, 3, 18};
+            const int targ[stats::kAchievements] = {1, 10, 1, 1, 1, 1, 3, 7, 1, 5, 1, 3, 50};
+            for (int i = 0; i < stats::kAchievements; ++i) {
+                app.ui.ach_unlocked[i] = unl[i];
+                app.ui.ach_progress[i] = prog[i];
+                app.ui.ach_target[i] = targ[i];
+            }
         }
     } else if (state == "replay") {
         // Partida de ejemplo con jugadas guardadas: se entra en la repetición
@@ -380,10 +393,11 @@ void print_usage() {
     std::printf(
         "Tres en Raya — frontend SDL2\n"
         "uso: tresenraya_sdl [opciones]\n"
-        "  --captura|--capture <archivo> [menu|continuar|playing|result|stats|stats2|settings|online|replay|help|paused|spectator|puzzle|pista|share|attract] [tema]\n"
+        "  --captura|--capture <archivo> [menu|continuar|playing|result|stats|stats2|stats3|settings|online|replay|help|paused|spectator|puzzle|pista|share|attract] [tema]\n"
         "  --gif <prefijo>        genera frames BMP de una jugada animada\n"
         "  --tema|--theme 0|1|2   oscuro (0), claro (1), retro (2)\n"
-        "  --idioma|--language es|en   idioma de la interfaz\n"
+        "  --idioma|--language es|en|pt   idioma de la interfaz\n"
+        "  --texto|--text grande|normal   tamaño del texto (accesibilidad)\n"
         "  --tablero|--board N K  tablero N x N con K en linea (3..5)\n"
         "  --puerto|--port N      puerto UDP local (por defecto 37777)\n"
         "  --unir|--join IP[:P]   buscar rival en IP (o IP:puerto)\n"
@@ -421,6 +435,7 @@ int main(int argc, char** argv) {
     bool no_config = false;
     std::string export_file;  // --exportar: CSV del historial y salir
     int cli_language = -1;  // -1 = sin cambiar (manda la configuración)
+    int cli_text = -1;      // -1 = sin cambiar; 0 normal, 1 grande
 
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -471,7 +486,12 @@ int main(int argc, char** argv) {
         } else if (a == "--idioma" || a == "--language") {
             if (i + 1 < argc) {
                 const std::string lang = argv[++i];
-                cli_language = (lang == "en" || lang == "english") ? 1 : 0;
+                cli_language = static_cast<int>(i18n::language_from_code(lang));
+            }
+        } else if (a == "--texto" || a == "--text") {
+            if (i + 1 < argc) {
+                const std::string v = argv[++i];
+                cli_text = (v == "grande" || v == "big" || v == "large") ? 1 : 0;
             }
         } else if (a == "--exportar" || a == "--export") {
             if (i + 1 >= argc) {
@@ -509,9 +529,12 @@ int main(int argc, char** argv) {
     if (capture_theme >= 0) app.ui.settings.theme = std::clamp(capture_theme, 0, ui::kThemeCount - 1);
     if (cli_language >= 0) {
         app.ui.settings.language = std::clamp(cli_language, 0, i18n::kLanguageCount - 1);
-        i18n::set_language(app.ui.settings.language == 1 ? i18n::Language::English
-                                                         : i18n::Language::Spanish);
+        i18n::set_language(i18n::language_at(app.ui.settings.language));
         app.refresh_stats();  // las etiquetas del historial salen de la tabla
+    }
+    if (cli_text >= 0) {
+        app.ui.settings.big_text = (cli_text != 0);
+        app.apply_text_scale();
     }
     if (cli_quality >= 0) app.ui.settings.quality = std::clamp(cli_quality, 0, 1);
     if (cli_side >= 0) {

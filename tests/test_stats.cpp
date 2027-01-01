@@ -1,6 +1,7 @@
 // ============================================================================
 //  Pruebas de STATS/HISTORIAL: guarda/carga, estadísticas por nivel.
 // ============================================================================
+#include "stats/achievements.hpp"
 #include "stats/history.hpp"
 
 #include <cstdio>
@@ -328,6 +329,137 @@ int main() {
         CHECK(hd.entries().empty());
         CHECK(hd.stats_for(ai::Level::Invincible).total() == 0);
         std::remove(tmp.c_str());
+    }
+
+    {
+        // LOGROS: función pura del historial. Historial vacío → todo bloqueado.
+        stats::History h;
+        const std::string today = "2026-12-30";
+        std::vector<stats::AchievementState> a = stats::evaluate_achievements(h, today);
+        CHECK(a.size() == static_cast<std::size_t>(stats::kAchievements));
+        CHECK(stats::kAchievements == 13);
+        for (const stats::AchievementState& s : a) {
+            CHECK(!s.unlocked);
+            CHECK(s.progress == 0);
+            CHECK(s.target > 0);
+        }
+
+        auto add = [&h](const std::string& date, stats::Result r, ai::Level lv,
+                        int side, bool daily, bool puzzle) {
+            stats::GameResult e;
+            e.date = date;
+            e.result = r;
+            e.level = lv;
+            e.winner = r == stats::Result::XWins ? domain::PLAYER_X
+                        : (r == stats::Result::OWins ? domain::PLAYER_O : domain::EMPTY);
+            e.side = side;
+            e.k = side;
+            e.daily = daily;
+            e.puzzle = puzzle;
+            h.add(e);
+        };
+        const auto at = [&a](stats::Achievement k) { return a[static_cast<int>(k)]; };
+
+        // Una victoria en Normal en 3×3: FirstWin, WinNormal, 1/3 niveles.
+        add(today, stats::Result::XWins, ai::Level::Normal, 3, false, false);
+        a = stats::evaluate_achievements(h, today);
+        CHECK(at(stats::Achievement::FirstWin).unlocked);
+        CHECK(at(stats::Achievement::WinNormal).unlocked);
+        CHECK(!at(stats::Achievement::WinInvincible).unlocked);
+        CHECK(!at(stats::Achievement::TenWins).unlocked);
+        CHECK(at(stats::Achievement::TenWins).progress == 1 && at(stats::Achievement::TenWins).target == 10);
+        CHECK(!at(stats::Achievement::AllLevels).unlocked && at(stats::Achievement::AllLevels).progress == 1);
+        CHECK(at(stats::Achievement::Veteran).progress == 1 && at(stats::Achievement::Veteran).target == 50);
+        CHECK(!at(stats::Achievement::BigBoard).unlocked);
+        CHECK(!at(stats::Achievement::DailyOne).unlocked);
+
+        // Racha diaria: gana hoy y ayer → 2/3; con anteayer → 3/3.
+        add(today, stats::Result::XWins, ai::Level::Invincible, 3, true, false);
+        add(stats::prev_day(today), stats::Result::XWins, ai::Level::Invincible, 3, true, false);
+        a = stats::evaluate_achievements(h, today);
+        CHECK(at(stats::Achievement::DailyOne).unlocked);
+        CHECK(at(stats::Achievement::Streak3).progress == 2 && !at(stats::Achievement::Streak3).unlocked);
+        CHECK(at(stats::Achievement::Streak7).progress == 2);
+        add(stats::prev_day(stats::prev_day(today)), stats::Result::XWins, ai::Level::Invincible, 3, true, false);
+        a = stats::evaluate_achievements(h, today);
+        CHECK(at(stats::Achievement::Streak3).unlocked && at(stats::Achievement::Streak3).progress == 3);
+        CHECK(!at(stats::Achievement::Streak7).unlocked && at(stats::Achievement::Streak7).progress == 3);
+
+        // Si hoy se jugó el reto y se perdió, la racha cae a 0 aunque ayer se
+        // ganase (la racha viva es la de días consecutivos que terminan hoy).
+        {
+            stats::History lost;
+            for (int i = 1; i <= 3; ++i) {
+                stats::GameResult e;
+                e.date = today;
+                for (int j = 0; j < i; ++j) e.date = stats::prev_day(e.date);
+                e.result = stats::Result::XWins;
+                e.level = ai::Level::Invincible;
+                e.winner = domain::PLAYER_X;
+                e.side = 3;
+                e.daily = true;
+                lost.add(e);
+            }
+            CHECK(stats::evaluate_achievements(
+                      lost, today)[static_cast<int>(stats::Achievement::Streak3)].unlocked);
+            stats::GameResult loss;
+            loss.date = today;
+            loss.result = stats::Result::OWins;
+            loss.level = ai::Level::Invincible;
+            loss.winner = domain::PLAYER_O;
+            loss.side = 3;
+            loss.daily = true;
+            lost.add(loss);
+            const std::vector<stats::AchievementState> b = stats::evaluate_achievements(lost, today);
+            CHECK(b[static_cast<int>(stats::Achievement::Streak3)].progress == 0);
+            CHECK(!b[static_cast<int>(stats::Achievement::Streak3)].unlocked);
+        }
+
+        // Empate con la Invencible y victoria contra la Invencible.
+        add(today, stats::Result::Draw, ai::Level::Invincible, 3, false, false);
+        add(today, stats::Result::XWins, ai::Level::Invincible, 3, false, false);
+        a = stats::evaluate_achievements(h, today);
+        CHECK(at(stats::Achievement::WinInvincible).unlocked);
+        CHECK(at(stats::Achievement::DrawInvincible).unlocked);
+
+        // Puzles: uno y cinco.
+        add(today, stats::Result::XWins, ai::Level::Normal, 3, false, true);
+        a = stats::evaluate_achievements(h, today);
+        CHECK(at(stats::Achievement::PuzzleOne).unlocked && at(stats::Achievement::PuzzleFive).progress == 1);
+        for (int i = 0; i < 4; ++i) add(today, stats::Result::XWins, ai::Level::Normal, 3, false, true);
+        a = stats::evaluate_achievements(h, today);
+        CHECK(at(stats::Achievement::PuzzleFive).unlocked && at(stats::Achievement::PuzzleFive).progress == 5);
+        CHECK(at(stats::Achievement::PuzzleFive).target == 5);
+
+        // Tablero grande, los tres niveles y diez victorias.
+        add(today, stats::Result::XWins, ai::Level::Easy, 5, false, false);
+        a = stats::evaluate_achievements(h, today);
+        CHECK(at(stats::Achievement::BigBoard).unlocked);
+        CHECK(at(stats::Achievement::AllLevels).unlocked && at(stats::Achievement::AllLevels).progress == 3);
+        for (int i = 0; i < 8; ++i) add(today, stats::Result::XWins, ai::Level::Easy, 3, false, false);
+        a = stats::evaluate_achievements(h, today);
+        CHECK(at(stats::Achievement::TenWins).unlocked && at(stats::Achievement::TenWins).progress == 10);
+
+        // Veterano: 50 partidas en el historial.
+        stats::History big;
+        for (int i = 0; i < 49; ++i) {
+            stats::GameResult e;
+            e.date = today;
+            e.result = stats::Result::OWins;
+            e.level = ai::Level::Easy;
+            e.winner = domain::PLAYER_O;
+            e.side = 3;
+            big.add(e);
+        }
+        const std::vector<stats::AchievementState> v49 = stats::evaluate_achievements(big, today);
+        CHECK(v49[static_cast<int>(stats::Achievement::Veteran)].progress == 49);
+        CHECK(!v49[static_cast<int>(stats::Achievement::Veteran)].unlocked);
+        big.add(big.entries().back());
+        const std::vector<stats::AchievementState> v50 = stats::evaluate_achievements(big, today);
+        CHECK(v50[static_cast<int>(stats::Achievement::Veteran)].unlocked);
+        CHECK(v50[static_cast<int>(stats::Achievement::Veteran)].progress == 50);
+        // El progreso nunca se pasa de la cuota.
+        for (const stats::AchievementState& s : v50) CHECK(s.progress <= s.target);
     }
 
     std::printf("==== STATS: %d checks, %d fallos ====\n", checks, failures);

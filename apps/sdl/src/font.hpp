@@ -41,9 +41,30 @@ const Glyph& glyph_for(char32_t cp);
 /// Lee el siguiente code point de un texto UTF-8 y avanza `index`.
 char32_t next_codepoint(std::string_view text, std::size_t& index);
 
+/// Escala global de texto (accesibilidad: «texto grande»). 1.0 = normal.
+/// Afecta a `text_width` y a los primitivos de dibujo, que escalan `px` una
+/// sola vez; las cajas y la maquetación no se mueven.
+void set_scale(float s) noexcept;
+[[nodiscard]] float scale() noexcept;
+
+/// A partir de este tamaño de mayúscula el texto NO se escala: son los
+/// titulares y las cifras grandes, que ya ocupan casi todo el ancho y no
+/// tienen sitio para crecer (botones y etiquetas sí crecen).
+constexpr float kUnscaledPx = 16.0f;
+
+/// Escala que le toca a un texto de `px` lógicos (1.0 si es un titular).
+[[nodiscard]] float scale_for(float px) noexcept;
+/// Tamaño real de un texto de `px` lógicos con la escala aplicada.
+[[nodiscard]] float scaled_px(float px) noexcept;
+
 /// Ancho en píxeles de un texto con altura de mayúscula `px` (alto de la
 /// rejilla = 6 unidades). `tracking` es el espacio extra entre glifos (px).
+/// Aplica la escala global de texto.
 float text_width(std::string_view text, float px, float tracking = 0.0f);
+
+/// Igual que `text_width` pero sin la escala global: lo usan los primitivos de
+/// dibujo, que ya han multiplicado `px` por la escala.
+float text_width_raw(std::string_view text, float px, float tracking = 0.0f);
 
 /// Unidades de rejilla por píxel de altura de mayúscula.
 constexpr float kUnitsPerPx = 1.0f / 6.0f;

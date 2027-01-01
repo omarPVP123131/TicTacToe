@@ -4,6 +4,9 @@ namespace font {
 
 namespace {
 
+// Escala global de texto (ajuste «texto grande»). 1.0 = tamaño normal.
+float g_scale = 1.0f;
+
 struct Entry {
     char32_t ch;
     Glyph glyph;
@@ -209,7 +212,28 @@ const Glyph& glyph_for(char32_t cp) {
     return space_glyph();
 }
 
+void set_scale(float s) noexcept {
+    g_scale = (s > 0.5f && s < 3.0f) ? s : 1.0f;
+}
+
+float scale() noexcept {
+    return g_scale;
+}
+
+float scale_for(float px) noexcept {
+    return px < kUnscaledPx ? g_scale : 1.0f;
+}
+
+float scaled_px(float px) noexcept {
+    return px * scale_for(px);
+}
+
 float text_width(std::string_view text, float px, float tracking) {
+    const float s = scale_for(px);
+    return text_width_raw(text, px * s, tracking * s);
+}
+
+float text_width_raw(std::string_view text, float px, float tracking) {
     const float unit = px * kUnitsPerPx;
     float width = 0.0f;
     int count = 0;

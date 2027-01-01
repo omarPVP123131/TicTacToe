@@ -340,8 +340,11 @@ void Canvas::soft_shadow(float x, float y, float w, float h, float radius, float
 // --- Texto -----------------------------------------------------------------------
 void Canvas::text(std::string_view s, float x, float y, float px, SDL_Color c, int align,
                   float tracking) {
+    const float ts = font::scale_for(px);  // «texto grande»: el texto crece, las cajas no
+    px *= ts;
+    tracking *= ts;
     const float unit = px * font::kUnitsPerPx;
-    const float width = font::text_width(s, px, tracking);
+    const float width = font::text_width_raw(s, px, tracking);
     float cursor = x;
     if (align == kCenter) cursor = x - width / 2.0f;
     else if (align == kRight) cursor = x - width;
@@ -367,8 +370,11 @@ void Canvas::text(std::string_view s, float x, float y, float px, SDL_Color c, i
 
 void Canvas::text_gradient(std::string_view s, float x, float y, float px, SDL_Color top,
                            SDL_Color bottom, int align, float tracking) {
+    const float ts = font::scale_for(px);  // «texto grande»: el texto crece, las cajas no
+    px *= ts;
+    tracking *= ts;
     const float unit = px * font::kUnitsPerPx;
-    const float width = font::text_width(s, px, tracking);
+    const float width = font::text_width_raw(s, px, tracking);
     float cursor = x;
     if (align == kCenter) cursor = x - width / 2.0f;
     else if (align == kRight) cursor = x - width;

@@ -115,7 +115,8 @@ struct App {
     void open_settings(std::uint32_t now);
     void back_from_overlay(std::uint32_t now);
     void toggle_sound();
-    void toggle_language();       // español ↔ inglés en caliente
+    void toggle_language();       // español → inglés → portugués en caliente
+    void apply_text_scale();      // aplica el ajuste «texto grande» a la fuente
     void toggle_pause(std::uint32_t now);
     void open_help(std::uint32_t now);
     void start_puzzle(std::uint32_t now);

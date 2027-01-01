@@ -86,10 +86,10 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build build -j 4
 
-      - name: Prueba de humo sin pantalla (captura las 13 pantallas)
+      - name: Prueba de humo sin pantalla (captura las pantallas)
         run: |
           export SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software SDL_AUDIODRIVER=dummy
-          for state in menu continuar playing result stats stats2 settings online replay help paused spectator puzzle pista share attract; do
+          for state in menu continuar playing result stats stats2 stats3 settings online replay help paused spectator puzzle pista share attract; do
             ./build/apps/sdl/tresenraya_sdl --captura "captura_${state}.bmp" "$state"
             test -s "captura_${state}.bmp"
           done
@@ -106,6 +106,11 @@ jobs:
           test -s captura_menu_en.bmp
           ./build/apps/sdl/tresenraya_sdl --captura captura_settings_en.bmp settings 0 --idioma en
           test -s captura_settings_en.bmp
+          # Portugués (tercer idioma) y texto grande (accesibilidad).
+          ./build/apps/sdl/tresenraya_sdl --captura captura_settings_pt.bmp settings 0 --idioma pt
+          test -s captura_settings_pt.bmp
+          ./build/apps/sdl/tresenraya_sdl --captura captura_texto_grande.bmp menu 0 --texto grande
+          test -s captura_texto_grande.bmp
 
       - name: Comparar las capturas con las referencias de screenshots/
         run: |

@@ -1,5 +1,5 @@
 // ============================================================================
-//  i18n.hpp — internacionalización de la interfaz (español / inglés).
+//  i18n.hpp — internacionalización de la interfaz (español / inglés / portugués).
 //
 //  Todo texto que ve el usuario (menús, botones, avisos, consola) se pide por
 //  clave (`t("menu.level")`) y se resuelve al idioma activo. Cambiar el idioma
@@ -16,15 +16,24 @@ namespace i18n {
 
 /// Idiomas soportados. El índice coincide con el valor que se guarda en
 /// `settings.txt` (clave `language`).
-enum class Language { Spanish = 0, English = 1 };
+enum class Language { Spanish = 0, English = 1, Portuguese = 2 };
 
-inline constexpr int kLanguageCount = 2;
+inline constexpr int kLanguageCount = 3;
 inline constexpr int kDefaultLanguage = 0;  // español
 
-/// Código corto para archivos y CLI: "es" o "en".
+/// Idioma a partir del índice guardado en `settings.txt` (0=es, 1=en, 2=pt).
+[[nodiscard]] inline Language language_at(int index) noexcept {
+    switch (index) {
+        case 1: return Language::English;
+        case 2: return Language::Portuguese;
+        default: return Language::Spanish;
+    }
+}
+
+/// Código corto para archivos y CLI: "es", "en" o "pt".
 [[nodiscard]] const char* language_code(Language lang) noexcept;
 
-/// Convierte "es"/"en" (o cualquier texto) en un Language; desconocido → español.
+/// Convierte "es"/"en"/"pt" (o cualquier texto) en un Language; desconocido → español.
 [[nodiscard]] Language language_from_code(std::string_view code) noexcept;
 
 /// Idioma activo.

@@ -184,8 +184,11 @@ int menu() {
                   << i18n::t("console.menu_ai") << i18n::t("console.menu_two")
                   << i18n::t("console.menu_replay") << i18n::t("console.menu_exit")
                   << i18n::t("console.menu_language")
-                  << (i18n::language() == i18n::Language::English ? i18n::t("console.lang_name_en")
-                                                                 : i18n::t("console.lang_name_es"))
+                  << (i18n::language() == i18n::Language::English
+                          ? i18n::t("console.lang_name_en")
+                          : (i18n::language() == i18n::Language::Portuguese
+                                 ? i18n::t("console.lang_name_pt")
+                                 : i18n::t("console.lang_name_es")))
                   << "\n"
                   << i18n::t("console.choose_option");
         const std::optional<int> option = read_int();
@@ -194,10 +197,9 @@ int menu() {
             return 0;
         }
         if (*option == -1) continue;
-        if (*option == 5) {  // cambia el idioma en caliente
-            i18n::set_language(i18n::language() == i18n::Language::English
-                                   ? i18n::Language::Spanish
-                                   : i18n::Language::English);
+        if (*option == 5) {  // cambia el idioma en caliente (es → en → pt → es)
+            const int next = (static_cast<int>(i18n::language()) + 1) % i18n::kLanguageCount;
+            i18n::set_language(i18n::language_at(next));
             continue;
         }
         if (*option >= 1 && *option <= 4) return *option;

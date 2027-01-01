@@ -6,6 +6,7 @@
 # ============================================================================
 add_library(stats STATIC
     src/history.cpp
+    src/achievements.cpp
 )
 
 target_include_directories(stats PUBLIC

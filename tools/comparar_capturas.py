@@ -31,8 +31,10 @@ PARES = [
     ("captura_result.bmp", "result.png"),
     ("captura_stats.bmp", "stats.png"),
     ("captura_stats2.bmp", "stats2.png"),
+    ("captura_stats3.bmp", "stats3.png"),
     ("captura_settings.bmp", "settings.png"),
     ("captura_settings_en.bmp", "settings_en.png"),
+    ("captura_settings_pt.bmp", "settings_pt.png"),
     ("captura_online.bmp", "online.png"),
     ("captura_replay.bmp", "replay.png"),
     ("captura_help.bmp", "help.png"),
@@ -41,6 +43,7 @@ PARES = [
     ("captura_share.bmp", "share.png"),
     ("captura_attract.bmp", "attract.png"),
     ("captura_16x9.bmp", "ventana_16x9.png"),
+    ("captura_texto_grande.bmp", "texto_grande.png"),
 ]
 
 UMBRAL_PIXEL = 32  # a partir de esta diferencia un píxel cuenta como "distinto"

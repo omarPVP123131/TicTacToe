@@ -23,7 +23,9 @@
 #include "ai/puzzle.hpp"
 #include "domain/board.hpp"
 #include "i18n/i18n.hpp"
+#include "font.hpp"
 #include "game/session.hpp"
+#include "stats/achievements.hpp"
 #include "ui.hpp"
 #include "viewport.hpp"
 
@@ -151,13 +153,26 @@ int main() {
     CHECK(app.ui.streak_day[ui::kStatsCalendarDays - 1] != 0, "hoy sale en el calendario");
     CHECK(app.ui.streak_day[0] == 0, "hace 28 días no se jugó nada");
     // Con el teclado: las flechas llevan el foco a la flecha de página y
-    // Enter la activa (igual que cualquier otro botón).
+    // Enter la activa (igual que cualquier otro botón). Son tres páginas y
+    // el paso de página es circular en los dos sentidos.
     app.ui.hover = ui::kHoverStatsNext;
     SDL_Event enter2{};
     enter2.type = SDL_KEYDOWN;
     enter2.key.keysym.sym = SDLK_RETURN;
     app.handle_event(enter2);
-    CHECK(app.ui.stats_page == 0, "Enter sobre la flecha devuelve a la página 1");
+    CHECK(app.ui.stats_page == 2, "Enter sobre la flecha abre la página 3");
+    app.ui.hover = ui::kHoverStatsNext;
+    app.handle_event(enter2);
+    CHECK(app.ui.stats_page == 0, "Enter sobre la flecha vuelve a la página 1");
+    app.ui.hover = ui::kHoverStatsPrev;
+    app.handle_event(enter2);
+    CHECK(app.ui.stats_page == 2, "la flecha izquierda retrocede en ciclo a la página 3");
+    app.ui.hover = ui::kHoverStatsPrev;
+    app.handle_event(enter2);
+    CHECK(app.ui.stats_page == 1, "la flecha izquierda vuelve a la página 2");
+    app.ui.hover = ui::kHoverStatsPrev;
+    app.handle_event(enter2);
+    CHECK(app.ui.stats_page == 0, "la flecha izquierda vuelve a la página 1");
     app.back_from_overlay(2100);
     CHECK(app.ui.screen == ui::Screen::Result, "volver de estadísticas al resultado");
 
@@ -388,21 +403,36 @@ int main() {
         CHECK(app.ui.settings.language == 0, "el ajuste de idioma vuelve a 0");
         CHECK(std::strcmp(i18n::t("settings.language"), "IDIOMA") == 0, "textos de nuevo en español");
 
-        // Tecla L (SDL_KEYDOWN) en el menú: alterna a inglés.
+        // Fila 8 de la configuración: la píldora de portugués (columna 2).
+        app.ui.hover = ui::kHoverSetBase - 8 * 10 - 2;
+        app.activate_hover(2150);
+        CHECK(i18n::language() == i18n::Language::Portuguese, "la fila de idioma pasa al portugués");
+        CHECK(app.ui.settings.language == 2, "el ajuste de idioma queda en portugués");
+        CHECK(std::strcmp(i18n::t("menu.level"), "NÍVEL") == 0, "los textos salen en portugués");
+
+        // Tecla L (SDL_KEYDOWN) en el menú: rota español → inglés → portugués → español.
         SDL_Event ev{};
         ev.type = SDL_KEYDOWN;
         ev.key.keysym.sym = SDLK_l;
         app.ui.screen = ui::Screen::Menu;
+        app.ui.settings.language = 0;
+        i18n::set_language(i18n::Language::Spanish);
         app.handle_event(ev);
         CHECK(i18n::language() == i18n::Language::English, "la tecla L pasa a inglés");
         app.handle_event(ev);
+        CHECK(i18n::language() == i18n::Language::Portuguese, "la tecla L pasa al portugués");
+        app.handle_event(ev);
         CHECK(i18n::language() == i18n::Language::Spanish, "la tecla L vuelve al español");
 
-        // La geometría de la fila de idioma existe y las píldoras no se salen.
-        const SDL_Rect pill = ui::settings_pill(8, 0, 2);
-        CHECK(pill.x >= 40 && pill.x + pill.w <= ui::kScreenWidth - 40, "píldora de idioma dentro de la pantalla");
-        CHECK(ui::hover_id_at(ui::Screen::Settings, 3, pill.x + 4, pill.y + 4) == ui::kHoverSetBase - 8 * 10 - 0,
-              "el hover de la fila de idioma devuelve su id");
+        // La geometría de la fila de idioma existe y las tres píldoras caben.
+        for (int col = 0; col < 3; ++col) {
+            const SDL_Rect pill = ui::settings_pill(8, col, 3);
+            CHECK(pill.x >= 40 && pill.x + pill.w <= ui::kScreenWidth - 40,
+                  "píldora de idioma dentro de la pantalla");
+            CHECK(ui::hover_id_at(ui::Screen::Settings, 3, pill.x + 4, pill.y + 4) ==
+                      ui::kHoverSetBase - 8 * 10 - col,
+                  "el hover de cada píldora de idioma devuelve su id");
+        }
         CHECK(ui::hover_id_at(ui::Screen::Menu, 3, ui::language_icon_rect().x + 4,
                               ui::language_icon_rect().y + 4) == ui::kHoverLanguage,
               "el botón de idioma del menú responde al hover");
@@ -416,8 +446,8 @@ int main() {
             a.settings_path = cfg;
             a.history_path = hist_path;
             a.init();
-            a.ui.settings.language = 1;
-            i18n::set_language(i18n::Language::English);
+            a.ui.settings.language = 2;
+            i18n::set_language(i18n::Language::Portuguese);
             a.save_settings();
             a.shutdown();
             app::App b;
@@ -425,8 +455,8 @@ int main() {
             b.settings_path = cfg;
             b.history_path = hist_path;
             b.init();
-            CHECK(b.ui.settings.language == 1, "idioma inglés guardado en configuracion.txt");
-            CHECK(i18n::language() == i18n::Language::English, "idioma recargado en la librería i18n");
+            CHECK(b.ui.settings.language == 2, "idioma portugués guardado en configuracion.txt");
+            CHECK(i18n::language() == i18n::Language::Portuguese, "idioma recargado en la librería i18n");
             b.shutdown();
         }
         std::remove(cfg.c_str());
@@ -691,6 +721,105 @@ int main() {
         fresh.init();
         CHECK(!fresh.ui.can_continue, "una partida a medias corrupta se ignora");
         fresh.shutdown();
+    }
+
+    // --- 19) Texto grande (accesibilidad): escala la fuente, no las cajas -----
+    {
+        app.ui.screen = ui::Screen::Settings;
+        app.ui.settings.big_text = false;
+        app.apply_text_scale();
+        CHECK(font::scale() == 1.0f, "sin texto grande la escala de la fuente es 1.0");
+        const float base_w = font::text_width("CONFIGURACION", 13.0f, 0.6f);
+
+        // Fila 9 de CONFIGURACIÓN (TEXTO): la píldora GRANDE.
+        app.ui.hover = ui::kHoverSetBase - 9 * 10 - 1;
+        app.activate_hover(27000);
+        CHECK(app.ui.settings.big_text, "la píldora GRANDE activa el texto grande");
+        CHECK(font::scale() == ui::kTextScaleBig, "la fuente pasa a la escala grande");
+        CHECK(font::text_width("CONFIGURACION", 13.0f, 0.6f) > base_w * 1.1f,
+              "el texto medido crece con la escala");
+        // Los titulares (px >= 16) no se escalan: ya ocupan casi todo el ancho.
+        CHECK(font::scale_for(13.0f) == ui::kTextScaleBig, "el texto de cuerpo sí se escala");
+        CHECK(font::scale_for(46.0f) == 1.0f, "los titulares no se escalan");
+        CHECK(std::abs(font::text_width("TRES EN RAYA", 46.0f, 2.5f) -
+                        font::text_width_raw("TRES EN RAYA", 46.0f, 2.5f)) < 0.01f,
+              "el ancho de un titular no cambia con el texto grande");
+
+        // La píldora NORMAL lo desactiva.
+        app.ui.hover = ui::kHoverSetBase - 9 * 10 - 0;
+        app.activate_hover(27100);
+        CHECK(!app.ui.settings.big_text, "la píldora NORMAL desactiva el texto grande");
+        CHECK(font::scale() == 1.0f, "la fuente vuelve a la escala 1.0");
+
+        // Persistencia: el ajuste se guarda en configuracion.txt y se recarga.
+        const std::string cfg = "flujo_texto.txt";
+        std::remove(cfg.c_str());
+        {
+            app::App a;
+            a.use_config_file = true;
+            a.settings_path = cfg;
+            a.history_path = hist_path;
+            a.init();
+            a.ui.settings.big_text = true;
+            a.apply_text_scale();
+            a.save_settings();
+            a.shutdown();
+            app::App b;
+            b.use_config_file = true;
+            b.settings_path = cfg;
+            b.history_path = hist_path;
+            b.init();
+            CHECK(b.ui.settings.big_text, "el texto grande se guarda en configuracion.txt");
+            CHECK(font::scale() == ui::kTextScaleBig, "el texto grande se recarga al arrancar");
+            // «Por defecto» lo devuelve a normal.
+            b.reset_settings(27200);
+            CHECK(!b.ui.settings.big_text, "«por defecto» desactiva el texto grande");
+            CHECK(font::scale() == 1.0f, "«por defecto» devuelve la fuente a su tamaño");
+            b.shutdown();
+        }
+        std::remove(cfg.c_str());
+        app.apply_text_scale();
+    }
+
+    // --- 20) Logros: se calculan solos a partir del historial ------------------
+    {
+        CHECK(ui::kStatsPages == 3, "estadísticas tiene tres páginas");
+        CHECK(stats::kAchievements == 13, "hay trece logros");
+        // Solo las partidas contra la IA entran en el historial: se añade una
+        // victoria en Normal y se recalcula la pantalla de estadísticas.
+        {
+            stats::GameResult r;
+            r.date = test_today();
+            r.result = stats::Result::XWins;
+            r.level = ai::Level::Normal;
+            r.winner = domain::PLAYER_X;
+            r.side = 3;
+            r.k = 3;
+            app.history.add(r);
+        }
+        app.refresh_stats();
+        int unlocked = 0;
+        for (int i = 0; i < stats::kAchievements; ++i) unlocked += app.ui.ach_unlocked[i] ? 1 : 0;
+        CHECK(unlocked >= 1, "refresh_stats rellena los logros con el historial");
+        CHECK(app.ui.ach_unlocked[static_cast<int>(stats::Achievement::FirstWin)] == 1,
+              "la primera victoria desbloquea su logro");
+        CHECK(app.ui.ach_progress[static_cast<int>(stats::Achievement::FirstWin)] ==
+                  app.ui.ach_target[static_cast<int>(stats::Achievement::FirstWin)],
+              "un logro desbloqueado tiene el progreso completo");
+        CHECK(app.ui.ach_target[static_cast<int>(stats::Achievement::TenWins)] == 10,
+              "el logro de diez victorias pide diez");
+        // La página 3 existe y el paginador es circular con tres páginas.
+        app.ui.screen = ui::Screen::Stats;
+        app.ui.stats_page = 0;
+        app.ui.hover = ui::kHoverStatsNext;
+        app.activate_hover(27300);
+        CHECK(app.ui.stats_page == 1, "la primera flecha va a la página 2");
+        app.ui.hover = ui::kHoverStatsNext;
+        app.activate_hover(27400);
+        CHECK(app.ui.stats_page == 2, "la segunda flecha va a la página 3 (logros)");
+        app.ui.hover = ui::kHoverStatsNext;
+        app.activate_hover(27500);
+        CHECK(app.ui.stats_page == 0, "la tercera vuelve a la página 1");
     }
 
     app.shutdown();
