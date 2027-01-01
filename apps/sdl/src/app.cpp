@@ -163,6 +163,39 @@ void App::save_settings() {
         << "language=" << s.language << '\n';
 }
 
+void App::reset_settings(std::uint32_t now) {
+    (void)now;
+    // Vuelve a los valores de fábrica: tema oscuro, fondo y animaciones, calidad
+    // alta, nodos, sonido, 3×3·K3, nivel invencible y español. Si la partida
+    // aún no tiene jugadas, el tablero cambia al instante.
+    ui.settings = ui::Settings{};
+    ui.level_index = 2;
+    engine.set_level(level_from_index(ui.level_index));
+    sfx.set_enabled(ui.settings.sound);
+    i18n::set_language(i18n::Language::Spanish);
+    if (game.history().empty()) {
+        game = game::Session(domain::PLAYER_X, ui.settings.side, ui.settings.k);
+    }
+    save_settings();
+    refresh_stats();
+    sfx.play(sound::click());
+}
+
+void App::clear_history(std::uint32_t now) {
+    (void)now;
+    if (!ui.confirm_clear) {
+        // Primer clic: el botón se arma («¿SEGURO?»). El segundo borra.
+        ui.confirm_clear = true;
+        sfx.play(sound::click());
+        return;
+    }
+    history.clear();
+    (void)history.save(history_path);
+    ui.confirm_clear = false;
+    refresh_stats();
+    sfx.play(sound::click());
+}
+
 void App::refresh_stats() {
     const auto fill = [this](ai::Level lv, std::uint64_t& w, std::uint64_t& l,
                              std::uint64_t& d) {
@@ -463,6 +496,7 @@ void App::go_menu(std::uint32_t now) {
 
 void App::open_stats(std::uint32_t now) {
     refresh_stats();
+    ui.confirm_clear = false;
     ui.paused = false;
     ui.previous = ui.screen;
     ui.screen = ui::Screen::Stats;
@@ -481,6 +515,7 @@ void App::open_settings(std::uint32_t now) {
 }
 
 void App::back_from_overlay(std::uint32_t now) {
+    ui.confirm_clear = false;
     ui.screen = ui.previous;
     ui.screen_time = now;
     ui.hover = ui::kHoverNone;
@@ -913,6 +948,7 @@ int App::hover_focus_next(int delta) {
                 if (ui.recent_can_replay[i]) ids.push_back(ui::kHoverRecentBase - i);
             }
             ids.push_back(ui::kHoverStatsBack);
+            ids.push_back(ui::kHoverStatsClear);
             break;
         }
         case ui::Screen::Replay:
@@ -931,6 +967,7 @@ int App::hover_focus_next(int delta) {
                 }
             }
             ids.push_back(ui::kHoverSettingsBack);
+            ids.push_back(ui::kHoverSettingsReset);
             break;
         }
         case ui::Screen::Playing:
@@ -1011,6 +1048,8 @@ void App::activate_hover(std::uint32_t now) {
         case ui::Screen::Stats:
             if (h == ui::kHoverStatsBack) {
                 back_from_overlay(now);
+            } else if (h == ui::kHoverStatsClear) {
+                clear_history(now);
             } else if (h <= ui::kHoverRecentBase && h > ui::kHoverRecentBase - 4) {
                 const int row = ui::kHoverRecentBase - h;
                 if (row < static_cast<int>(ui.recent_index.size()) && ui.recent_can_replay[row]) {
@@ -1033,6 +1072,10 @@ void App::activate_hover(std::uint32_t now) {
         case ui::Screen::Settings: {
             if (h == ui::kHoverSettingsBack) {
                 back_from_overlay(now);
+                break;
+            }
+            if (h == ui::kHoverSettingsReset) {
+                reset_settings(now);
                 break;
             }
             const int code = ui::kHoverSetBase - h;  // fila*10 + columna
@@ -1112,6 +1155,14 @@ void App::handle_key(SDL_Keycode key, std::uint32_t now) {
                 quit = true;
                 break;
             case ui::Screen::Stats:
+                // Si «borrar historial» estaba armado, ESC lo desarma.
+                if (ui.confirm_clear) {
+                    ui.confirm_clear = false;
+                    sfx.play(sound::click());
+                } else {
+                    back_from_overlay(now);
+                }
+                break;
             case ui::Screen::Settings:
             case ui::Screen::Help:
                 back_from_overlay(now);

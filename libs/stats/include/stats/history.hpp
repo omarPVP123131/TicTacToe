@@ -100,6 +100,16 @@ public:
     /// pantalla de estadísticas.
     [[nodiscard]] std::vector<DayStat> last_days(const std::string& today, int days = 7) const;
 
+    /// Vacía el historial en memoria (para el botón «borrar historial»).
+    /// Después hay que llamar a `save()` para que el cambio quede en disco.
+    void clear();
+
+    /// El historial como texto CSV (una fila por partida, cabecera incluida),
+    /// para exportarlo a una hoja de cálculo. No depende del idioma: las
+    /// columnas son fecha, resultado (X/O/D), nivel (F/N/I), ganador, modo
+    /// (ia/diario/puzle) y jugadas.
+    [[nodiscard]] std::string to_csv() const;
+
     /// Guarda el historial en un texto plano. Devuelve false si no se puede.
     [[nodiscard]] bool save(const std::string& path) const;
 

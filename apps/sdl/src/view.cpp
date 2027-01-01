@@ -1264,6 +1264,13 @@ void draw_stats(Canvas& cv, const ui::UiState& ui, const Palette& p) {
     draw_button(cv, ui::stats_back_rect(), i18n::t("stats.back"), BtnKind::Primary, ui,
                 ui.hover == ui::kHoverStatsBack, ui::is_pressed(ui, ui::kHoverStatsBack), false,
                 Icon::Back, true, p);
+    // Borrar el historial es irreversible: el primer clic arma el botón
+    // («¿SEGURO?») y solo el segundo borra. ESC lo desarma.
+    const bool armed = ui.confirm_clear;
+    draw_button(cv, ui::stats_clear_rect(),
+                i18n::t(armed ? "stats.clear_confirm" : "stats.clear"),
+                armed ? BtnKind::Primary : BtnKind::Secondary, ui, ui.hover == ui::kHoverStatsClear,
+                ui::is_pressed(ui, ui::kHoverStatsClear), false, Icon::Trash, true, p);
     cv.text(i18n::t("stats.back_hint"), ui::kScreenWidth * 0.5f, 716.0f, 9.0f,
             ui::with_alpha(p.text_dim, 180), gfx::kCenter, 1.0f);
 }
@@ -1344,6 +1351,9 @@ void draw_settings(Canvas& cv, const ui::UiState& ui, const Palette& p) {
     draw_button(cv, ui::settings_back_rect(), i18n::t("settings.back"), BtnKind::Primary, ui,
                 ui.hover == ui::kHoverSettingsBack, ui::is_pressed(ui, ui::kHoverSettingsBack), false,
                 Icon::Back, true, p);
+    draw_button(cv, ui::settings_reset_rect(), i18n::t("settings.reset"), BtnKind::Secondary, ui,
+                ui.hover == ui::kHoverSettingsReset,
+                ui::is_pressed(ui, ui::kHoverSettingsReset), false, Icon::Undo, true, p);
     cv.text(i18n::t("settings.hint"), ui::kScreenWidth * 0.5f, 716.0f, 9.0f,
             ui::with_alpha(p.text_dim, 190), gfx::kCenter, 0.9f);
 }

@@ -134,6 +134,8 @@ const Entry kTable[] = {
     {"stats.week", "ACTIVIDAD · 7 DIAS", "ACTIVITY · 7 DAYS"},
     {"stats.no_games", "SIN PARTIDAS TODAVIA", "NO GAMES YET"},
     {"stats.back", "VOLVER", "BACK"},
+    {"stats.clear", "BORRAR", "CLEAR"},
+    {"stats.clear_confirm", "¿SEGURO?", "SURE?"},
     {"stats.back_hint", "ESC O CLIC PARA VOLVER", "ESC OR CLICK TO GO BACK"},
     {"stats.result_win", "VICTORIA", "WIN"},
     {"stats.result_loss", "DERROTA", "LOSS"},
@@ -165,6 +167,7 @@ const Entry kTable[] = {
     {"settings.static", "ESTATICO", "STATIC"},
     {"settings.high", "ALTA", "HIGH"},
     {"settings.back", "VOLVER AL MENU", "BACK TO MENU"},
+    {"settings.reset", "POR DEFECTO", "DEFAULTS"},
     {"settings.hint", "LOS CAMBIOS SE APLICAN AL INSTANTE Y SE GUARDAN SOLOS",
      "CHANGES APPLY INSTANTLY AND SAVE AUTOMATICALLY"},
 

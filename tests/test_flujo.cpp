@@ -464,6 +464,50 @@ int main() {
     app.go_menu(22000);
     CHECK(app.ui.screen == ui::Screen::Menu && !app.ui.attract, "volver al menú tras la demo");
 
+    // --- 16) «Por defecto» en configuración y «borrar historial» ---------------
+    app.open_settings(23100);
+    CHECK(app.ui.screen == ui::Screen::Settings, "configuración abierta");
+    app.ui.hover = ui::kHoverSetBase - 0 * 10 - 3;  // TEMA → CONTRASTE
+    app.activate_hover(23200);
+    CHECK(app.ui.settings.theme == ui::kThemeContrast, "tema de contraste elegido");
+    app.ui.hover = ui::kHoverSetBase - 6 * 10 - 2;  // TABLERO → 5
+    app.activate_hover(23300);
+    CHECK(app.ui.settings.side == 5, "tablero 5×5 elegido");
+    app.ui.hover = ui::kHoverSettingsReset;
+    app.activate_hover(23400);
+    CHECK(app.ui.settings.theme == ui::kThemeDark, "«por defecto» devuelve el tema oscuro");
+    CHECK(app.ui.settings.side == 3 && app.ui.settings.k == 3, "«por defecto» devuelve 3×3·K3");
+    CHECK(app.ui.level_index == 2, "«por defecto» devuelve el nivel invencible");
+    CHECK(i18n::language() == i18n::Language::Spanish, "«por defecto» vuelve al español");
+    app.ui.hover = ui::kHoverSettingsBack;
+    app.activate_hover(23500);
+    CHECK(app.ui.screen == ui::Screen::Menu, "volver de configuración al menú");
+
+    // Borrar historial: el primer clic arma el botón y el segundo borra.
+    app.open_stats(23600);
+    CHECK(app.ui.screen == ui::Screen::Stats, "estadísticas abiertas");
+    const std::size_t before = app.history.entries().size();
+    CHECK(before > 0, "hay partidas en el historial antes de borrar");
+    app.ui.hover = ui::kHoverStatsClear;
+    app.activate_hover(23700);
+    CHECK(app.ui.confirm_clear, "el primer clic arma el borrado");
+    CHECK(app.history.entries().size() == before, "armar no borra nada");
+    app.activate_hover(23800);
+    CHECK(!app.ui.confirm_clear, "el segundo clic desarma");
+    CHECK(app.history.entries().empty(), "el segundo clic vacía el historial");
+    CHECK(app.ui.recent.empty(), "las últimas partidas desaparecen");
+    // ESC con el borrado armado: lo desarma y no sale de la pantalla.
+    app.ui.hover = ui::kHoverStatsClear;
+    app.activate_hover(23900);
+    SDL_Event esc2{};
+    esc2.type = SDL_KEYDOWN;
+    esc2.key.keysym.sym = SDLK_ESCAPE;
+    app.handle_event(esc2);
+    CHECK(!app.ui.confirm_clear && app.ui.screen == ui::Screen::Stats,
+          "ESC desarma el borrado sin salir de estadísticas");
+    app.back_from_overlay(24000);
+    CHECK(app.ui.screen == ui::Screen::Menu, "volver de estadísticas al menú");
+
     app.shutdown();
     std::remove(hist_path.c_str());
     std::printf("==== FLUJO UI: %d comprobaciones, %d fallos ====\n", g_checks, g_fails);

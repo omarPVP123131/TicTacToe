@@ -284,6 +284,52 @@ int main() {
         CHECK(hs.daily_streak("2027-01-02") == 3);
     }
 
+    // --- Exportar a CSV y borrar el historial --------------------------------
+    {
+        stats::History hc;
+        stats::GameResult a;
+        a.date = "2026-12-30";
+        a.result = stats::Result::XWins;
+        a.level = ai::Level::Invincible;
+        a.winner = domain::PLAYER_X;
+        a.side = 3;
+        a.k = 3;
+        a.daily = true;
+        a.moves = {{'X', 0}, {'O', 4}, {'X', 1}, {'O', 5}, {'X', 2}};
+        hc.add(a);
+        stats::GameResult b;
+        b.date = "2026-12-29";
+        b.result = stats::Result::Draw;
+        b.level = ai::Level::Easy;
+        b.winner = domain::EMPTY;
+        b.puzzle = true;
+        hc.add(b);
+        const std::string csv = hc.to_csv();
+        CHECK(csv.rfind("fecha,resultado,nivel,ganador,modo,jugadas", 0) == 0);
+        CHECK(csv.find("2026-12-30,X,I,X,diario,X0 O4 X1 O5 X2") != std::string::npos);;
+        CHECK(csv.find("2026-12-29,D,F,-,puzle,") != std::string::npos);;
+        // Contar filas: cabecera + 2 partidas.
+        int lines = 0;
+        for (char c : csv) {
+            if (c == '\n') ++lines;
+        }
+        CHECK(lines == 3);
+
+        // Borrar: se vacía en memoria y el archivo queda sin entradas.
+        const std::string tmp = "stats_borrar.txt";
+        std::remove(tmp.c_str());
+        CHECK(hc.save(tmp));
+        hc.clear();
+        CHECK(hc.entries().empty());
+        CHECK(hc.to_csv() == "fecha,resultado,nivel,ganador,modo,jugadas\n");;
+        CHECK(hc.save(tmp));
+        stats::History hd;
+        CHECK(hd.load(tmp));
+        CHECK(hd.entries().empty());
+        CHECK(hd.stats_for(ai::Level::Invincible).total() == 0);
+        std::remove(tmp.c_str());
+    }
+
     std::printf("==== STATS: %d checks, %d fallos ====\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

@@ -92,6 +92,7 @@ enum class Icon {
     Help,
     Puzzle,
     Share,
+    Trash,
 };
 
 void icon(Canvas& cv, Icon id, float cx, float cy, float size, SDL_Color c, float stroke);

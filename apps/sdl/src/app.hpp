@@ -113,6 +113,8 @@ struct App {
     // --- Ajustes ---
     void load_settings();
     void save_settings();
+    void reset_settings(std::uint32_t now);  // «por defecto» en CONFIGURACIÓN
+    void clear_history(std::uint32_t now);   // «borrar historial» (pide confirmación)
     void refresh_stats();
 
     // --- Consulta ---

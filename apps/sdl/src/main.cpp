@@ -19,6 +19,7 @@
 //    --idioma es|en            idioma de la interfaz (se puede cambiar en el juego)
 //    --tablero N K             tablero N×N con K en línea
 //    --sin-config              no leer/guardar configuracion.txt
+//    --exportar <archivo.csv>  vuelca el historial en CSV y sale (sin ventana)
 // ============================================================================
 #include <SDL.h>
 
@@ -27,6 +28,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -362,6 +364,7 @@ void print_usage() {
         "  --calidad|--quality 0|1    calidad normal (0) o alta con supersampling (1)\n"
         "  --ventana|--window W H     tamaño de la ventana (la escena se escala)\n"
         "  --sin-config|--no-config   no leer/guardar configuracion.txt\n"
+        "  --exportar|--export <f>  vuelca el historial en CSV y sale\n"
         "  --ayuda|--help         esta ayuda\n");
 }
 
@@ -386,6 +389,7 @@ int main(int argc, char** argv) {
     int rounds = 3;
     bool rounds_set = false;
     bool no_config = false;
+    std::string export_file;  // --exportar: CSV del historial y salir
     int cli_language = -1;  // -1 = sin cambiar (manda la configuración)
 
     for (int i = 1; i < argc; ++i) {
@@ -439,6 +443,12 @@ int main(int argc, char** argv) {
                 const std::string lang = argv[++i];
                 cli_language = (lang == "en" || lang == "english") ? 1 : 0;
             }
+        } else if (a == "--exportar" || a == "--export") {
+            if (i + 1 >= argc) {
+                std::fprintf(stderr, "--exportar necesita un archivo\n");
+                return 2;
+            }
+            export_file = argv[++i];
         } else if (a == "--sin-config" || a == "--no-config") {
             no_config = true;
         } else if (a == "--ventana" || a == "--window") {
@@ -475,6 +485,19 @@ int main(int argc, char** argv) {
         app.ui.settings.side = std::clamp(cli_side, 3, 5);
         app.ui.settings.k = cli_k >= 0 ? std::clamp(cli_k, 3, app.ui.settings.side)
                                        : app.ui.settings.side;
+    }
+
+    // --- Exportar el historial a CSV y salir (sin abrir ventana) -------------
+    if (!export_file.empty()) {
+        std::ofstream out(export_file);
+        if (!out) {
+            std::fprintf(stderr, "No se pudo escribir %s\n", export_file.c_str());
+            return 1;
+        }
+        out << app.history.to_csv();
+        std::printf("historial exportado: %d partidas -> %s\n",
+                    static_cast<int>(app.history.entries().size()), export_file.c_str());
+        return 0;
     }
 
     // --- SDL: ventana y renderer ---

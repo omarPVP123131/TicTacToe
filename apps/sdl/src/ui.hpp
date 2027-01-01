@@ -213,6 +213,8 @@ inline constexpr int kHoverStatsResult = -132;
 inline constexpr int kHoverStatsBack = -140;
 inline constexpr int kHoverSettingsBack = -141;
 inline constexpr int kHoverHelpBack = -142;
+inline constexpr int kHoverSettingsReset = -143;  // «por defecto» en CONFIGURACIÓN
+inline constexpr int kHoverStatsClear = -144;    // «borrar historial» en ESTADÍSTICAS
 inline constexpr int kHoverQuickLevel = -150;   // +0..2
 inline constexpr int kHoverQuickTheme = -160;   // +0..3 (4 temas)
 inline constexpr int kHoverQuickBoard = -170;   // +0..3
@@ -292,6 +294,7 @@ struct UiState {
     std::uint64_t stats_easy_w = 0, stats_easy_l = 0, stats_easy_d = 0;
     std::uint64_t stats_normal_w = 0, stats_normal_l = 0, stats_normal_d = 0;
     std::uint64_t stats_inv_w = 0, stats_inv_l = 0, stats_inv_d = 0;
+    bool confirm_clear = false;  // «borrar historial» armado: pide un segundo clic
     std::vector<std::string> recent;              // líneas ya traducidas
     std::vector<int> recent_index;                // índice en history.entries()
     std::vector<char> recent_can_replay;          // ¿la entrada tiene jugadas?
@@ -476,7 +479,8 @@ inline bool share_close_at(int x, int y) {
 inline constexpr int kStatsCardY = 120;
 inline constexpr int kStatsCardH = 360;
 inline SDL_Rect stats_row_rect(int i) { return {56, 132 + i * 80, 448, 76}; }
-inline SDL_Rect stats_back_rect() { return {160, 646, 240, 52}; }
+inline SDL_Rect stats_back_rect() { return {40, 646, 200, 52}; }
+inline SDL_Rect stats_clear_rect() { return {280, 646, 220, 52}; }
 inline constexpr int kStatsRecentY = 520;
 inline SDL_Rect stats_recent_row_rect(int i) { return {56, kStatsRecentY - 4 + i * 27, 448, 23}; }
 
@@ -520,7 +524,8 @@ inline SDL_Rect settings_pill(int row, int col, int count) {
     const int x = right - total + col * (w + gap);
     return {x, kSettingsRowY0 + row * kSettingsRowH + 11, w, 34};
 }
-inline SDL_Rect settings_back_rect() { return {160, 640, 240, 52}; }
+inline SDL_Rect settings_back_rect() { return {40, 640, 230, 52}; }
+inline SDL_Rect settings_reset_rect() { return {290, 640, 210, 52}; }
 
 // --- Hover por pantalla -------------------------------------------------------------
 inline int hover_id_at(Screen screen, int n, int x, int y) {
@@ -586,6 +591,7 @@ inline int hover_id_at(Screen screen, int n, int x, int y) {
                 if (in(stats_recent_row_rect(i))) return kHoverRecentBase - i;
             }
             if (in(stats_back_rect())) return kHoverStatsBack;
+            if (in(stats_clear_rect())) return kHoverStatsClear;
             return kHoverNone;
         }
         case Screen::Replay: {
@@ -604,6 +610,7 @@ inline int hover_id_at(Screen screen, int n, int x, int y) {
         }
         case Screen::Settings: {
             if (in(settings_back_rect())) return kHoverSettingsBack;
+            if (in(settings_reset_rect())) return kHoverSettingsReset;
             const int counts[kSettingsRows] = {4, 2, 2, 2, 2, 2, 3, 3, 2};
             for (int row = 0; row < kSettingsRows; ++row) {
                 for (int col = 0; col < counts[row]; ++col) {

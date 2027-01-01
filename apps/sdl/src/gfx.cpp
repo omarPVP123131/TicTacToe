@@ -666,6 +666,28 @@ void icon(Canvas& cv, Icon id, float cx, float cy, float size, SDL_Color c, floa
             icon_line(cv, l2, 2, cx, cy, half, lw * 0.8f, c);
             break;
         }
+        case Icon::Trash: {
+            // Papelera: tapa, asa y cuerpo con dos rayas.
+            const float lid[4] = {-0.68f, -0.42f, 0.68f, -0.42f};
+            icon_line(cv, lid, 2, cx, cy, half, lw, c);
+            const float handle[4] = {-0.24f, -0.42f, -0.24f, -0.66f};
+            icon_line(cv, handle, 2, cx, cy, half, lw, c);
+            const float handle2[4] = {-0.24f, -0.66f, 0.24f, -0.66f};
+            icon_line(cv, handle2, 2, cx, cy, half, lw, c);
+            const float handle3[4] = {0.24f, -0.66f, 0.24f, -0.42f};
+            icon_line(cv, handle3, 2, cx, cy, half, lw, c);
+            const float side_l[4] = {-0.5f, -0.26f, -0.4f, 0.68f};
+            icon_line(cv, side_l, 2, cx, cy, half, lw, c);
+            const float side_r[4] = {0.5f, -0.26f, 0.4f, 0.68f};
+            icon_line(cv, side_r, 2, cx, cy, half, lw, c);
+            const float bottom[4] = {-0.4f, 0.68f, 0.4f, 0.68f};
+            icon_line(cv, bottom, 2, cx, cy, half, lw, c);
+            const float rib1[4] = {-0.16f, -0.12f, -0.14f, 0.42f};
+            icon_line(cv, rib1, 2, cx, cy, half, lw * 0.8f, c);
+            const float rib2[4] = {0.16f, -0.12f, 0.14f, 0.42f};
+            icon_line(cv, rib2, 2, cx, cy, half, lw * 0.8f, c);
+            break;
+        }
     }
 }
 

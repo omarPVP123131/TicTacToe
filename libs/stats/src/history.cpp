@@ -28,6 +28,10 @@ void History::add(GameResult result) {
     entries_.push_back(result);
 }
 
+void History::clear() {
+    entries_.clear();
+}
+
 LevelStats History::stats_for(ai::Level level) const {
     // El jugador se considera la X: ganar la X es victoria, perder la O es
     // derrota. El nivel discrimina las partidas contra la IA.
@@ -124,6 +128,29 @@ bool daily_won_on(const std::vector<GameResult>& entries, const std::string& day
     return false;
 }
 }  // namespace
+
+std::string History::to_csv() const {
+    std::string out = "fecha,resultado,nivel,ganador,modo,jugadas\n";
+    for (const GameResult& e : entries_) {
+        out += e.date;
+        out += ',';
+        out += result_text(e.result);
+        out += ',';
+        out += level_token(e.level);
+        out += ',';
+        out += (e.winner == domain::EMPTY) ? std::string("-") : std::string(1, e.winner);
+        out += ',';
+        out += e.puzzle ? "puzle" : (e.daily ? "diario" : "ia");
+        out += ',';
+        for (std::size_t i = 0; i < e.moves.size(); ++i) {
+            if (i != 0) out += ' ';
+            out += e.moves[i].player;
+            out += std::to_string(e.moves[i].cell);
+        }
+        out += '\n';
+    }
+    return out;
+}
 
 bool History::save(const std::string& path) const {
     std::ofstream out(path);
