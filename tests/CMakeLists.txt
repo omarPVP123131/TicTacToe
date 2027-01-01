@@ -34,6 +34,15 @@ add_executable(test_net test_net.cpp)
 target_link_libraries(test_net PRIVATE net)
 add_test(NAME net COMMAND test_net)
 
+# Prueba de FUZZ/PROPIEDADES: los decodificadores que reciben bytes de fuera
+# (registros de partida y mensajes UDP) con basura determinista: bytes
+# aleatorios, truncados, con un bit cambiado o con bytes de más. No usa
+# ventana ni sockets: corre también bajo AddressSanitizer.
+add_executable(test_fuzz test_fuzz.cpp)
+target_link_libraries(test_fuzz PRIVATE domain rng ai game record net)
+target_compile_features(test_fuzz PRIVATE cxx_std_17)
+add_test(NAME fuzz COMMAND test_fuzz)
+
 # Prueba de STATS: historial y estadísticas por nivel.
 add_executable(test_stats test_stats.cpp)
 target_link_libraries(test_stats PRIVATE domain ai stats)
